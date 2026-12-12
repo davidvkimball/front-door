@@ -12,7 +12,8 @@ export class ScriptedClient implements ModelClient {
   messages = {
     create: async (p: CreateParams): Promise<ModelReply> => {
       this.calls++;
-      const site = /https?:\/\/\S+/.exec(typeof p.messages[0].content === 'string' ? p.messages[0].content : '')?.[0] ?? '';
+      const firstMsg = p.messages[0].content;
+      const site = /https?:\/\/\S+/.exec(typeof firstMsg === 'string' ? firstMsg : firstMsg.map((b) => (b.type === 'text' ? b.text : '')).join(' '))?.[0] ?? '';
       const used = new Set<string>();
       const pages: { url: string; title: string; text: string; links: { text: string; href: string }[] }[] = [];
       const checks: string[] = [];

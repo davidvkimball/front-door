@@ -77,7 +77,7 @@ test('a run sends one invoke_agent span with chat and execute_tool children, tok
       for (const k of ['gen_ai.request.model', 'gen_ai.response.model', 'gen_ai.usage.input_tokens', 'gen_ai.usage.output_tokens', 'gen_ai.input.messages', 'gen_ai.output.messages']) assert.ok(attr(c, k) !== undefined, `${k} on chat span`);
     }
     assert.equal(chats.reduce((n, c) => n + Number(attr(c, 'gen_ai.usage.input_tokens')), 0), r.tokens.input);
-    assert.deepEqual(tools.map((t) => attr(t, 'gen_ai.tool.name')), ['fetch_page', 'fetch_page', 'check_link']);
+    assert.deepEqual(tools.map((t) => attr(t, 'gen_ai.tool.name')), ['fetch_page', 'fetch_page', 'check_link', 'report']);
     assert.match(String(attr(tools[0], 'gen_ai.tool.call.result')), /Every day, 7 AM to 3 PM/);
     // The outgoing request sits under its tool span, so a slow site shows up as a slow tool.
     const gets = all.filter((s) => String(attr(s, 'sentry.op')).startsWith('http.client'));
@@ -96,9 +96,9 @@ test('a failed tool call is a red span with an error type, and the model sees th
       create: async (p: CreateParams): Promise<ModelReply> => {
         const last = p.messages.at(-1)!;
         const usage = { input_tokens: 100, output_tokens: 10 };
-        if (typeof last.content === 'string') return { model: 'm', stop_reason: 'tool_use', usage, content: [{ type: 'tool_use', id: 't1', name: 'fetch_page', input: { url: '/services' } }] };
-        const res = last.content[0];
-        if (res.type === 'tool_result') seen = `${res.is_error} ${res.content}`;
+        if (p.messages.length === 1) return { model: 'm', stop_reason: 'tool_use', usage, content: [{ type: 'tool_use', id: 't1', name: 'fetch_page', input: { url: '/services' } }] };
+        const res = typeof last.content === 'string' ? undefined : last.content[0];
+        if (res?.type === 'tool_result') seen = `${res.is_error} ${res.content}`;
         return { model: 'm', stop_reason: 'tool_use', usage, content: [{ type: 'tool_use', id: 't2', name: 'report', input: { business: 'Harbor', score: 10, questions: [{ question: 'hours', found: false, answer: '', problem: 'x' }], fixes: [] } }] };
       },
     },
@@ -107,7 +107,7 @@ test('a failed tool call is a red span with an error type, and the model sees th
     const r = await checkSite(f.urls.harbor, { client, model: 'm', mode: 'raw' });
     assert.equal(r.report?.score, 10);
     assert.match(seen, /^true Could not open \/services/);
-    const tool = (await spans()).find((s) => attr(s, 'sentry.op') === 'gen_ai.execute_tool')!;
+    const tool = (await spans()).find((s) => attr(s, 'sentry.op') === 'gen_ai.execute_tool' && attr(s, 'gen_ai.tool.name') === 'fetch_page')!;
     assert.equal(tool.status, 'error');
     assert.equal(attr(tool, 'error.type'), 'ToolError');
   } finally {

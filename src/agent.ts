@@ -11,6 +11,8 @@ import { runTool, TOOL_DEFINITIONS, ToolError, type ToolContext, type ToolMode }
 export const AGENT_NAME = 'front-door';
 export const DEFAULT_MODEL = 'claude-sonnet-5-5';
 export const MAX_TURNS = 14;
+/** Room for a full report (five findings and five fixes in plain words) without being cut off. */
+export const MAX_TOKENS = 4096;
 
 /** The slice of the Anthropic client the agent uses, so tests can stand in for it. */
 export interface ModelClient {
@@ -23,10 +25,11 @@ export interface CreateParams {
   messages: Msg[];
   tools: typeof TOOL_DEFINITIONS;
 }
-export type Block =
+export type Block = (
   | { type: 'text'; text: string }
   | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
-  | { type: 'tool_result'; tool_use_id: string; content: string; is_error?: boolean };
+  | { type: 'tool_result'; tool_use_id: string; content: string; is_error?: boolean }
+) & { cache_control?: { type: 'ephemeral' } };
 export interface Msg {
   role: 'user' | 'assistant';
   content: string | Block[];
@@ -69,6 +72,7 @@ Notice what a real customer would trip on: hours that disagree between pages, ho
 Be quick: open only the pages you need, usually three or four. When you know enough, call report once. Write answers and fixes in plain words for the owner, who is not technical.`;
 
 const json = (v: unknown) => JSON.stringify(v);
+const SYSTEM_JSON = json([{ type: 'text', content: SYSTEM }]);
 
 /** Messages in Sentry's gen_ai format: {role, parts:[...]} with text, tool_call and tool_call_response parts. */
 export function toSentryMessages(msgs: Msg[], names: Map<string, string>): unknown[] {
@@ -86,6 +90,21 @@ export function toSentryMessages(msgs: Msg[], names: Map<string, string>): unkno
       ),
     };
   });
+}
+
+/**
+ * Mark the end of the conversation so far as a prompt-cache breakpoint. Each model call resends
+ * every page read before it; with the mark, the next call reads that prefix from the cache (shown
+ * on the chat span as gen_ai.usage.cache_read.input_tokens) instead of paying for it again.
+ * Returns a copy: the agent's own history stays unmarked, so only one breakpoint is ever sent.
+ */
+export function withCacheMark(msgs: Msg[]): Msg[] {
+  if (!msgs.length) return msgs;
+  const last = msgs[msgs.length - 1];
+  const blocks: Block[] = typeof last.content === 'string' ? [{ type: 'text', text: last.content }] : last.content;
+  if (!blocks.length) return msgs;
+  const marked = blocks.map((b, i) => (i === blocks.length - 1 ? { ...b, cache_control: { type: 'ephemeral' as const } } : b));
+  return [...msgs.slice(0, -1), { role: last.role, content: marked }];
 }
 
 /** Input tokens as Sentry wants them: the total, cache reads and writes included. */
@@ -123,7 +142,7 @@ export async function checkSite(site: string, opts: RunOptions): Promise<RunResu
           'gen_ai.provider.name': 'anthropic',
           'gen_ai.request.model': model,
           'gen_ai.agent.name': AGENT_NAME,
-          'gen_ai.system_instructions': SYSTEM,
+          'gen_ai.system_instructions': SYSTEM_JSON,
           'gen_ai.tool.definitions': json(TOOL_DEFINITIONS),
           'gen_ai.input.messages': json([{ role: 'user', parts: [{ type: 'text', content: first }] }]),
           'front_door.site': site,
@@ -135,8 +154,15 @@ export async function checkSite(site: string, opts: RunOptions): Promise<RunResu
           while (result.turns < MAX_TURNS && !result.report) {
             result.turns++;
             const reply = await chat(opts.client, model, messages, names, result);
-            messages.push({ role: 'assistant', content: reply.content });
+            // The API rejects an empty assistant turn in the history, so an empty reply is kept as a short note.
+            messages.push({ role: 'assistant', content: reply.content.length ? reply.content : [{ type: 'text', text: '(no reply)' }] });
             const calls = reply.content.filter((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
+            if (reply.stop_reason === 'max_tokens' && calls.length) {
+              // A tool call cut off at the token limit may be missing half its input: run none of them.
+              for (const call of calls) names.set(call.id, call.name);
+              messages.push({ role: 'user', content: calls.map((c): Block => ({ type: 'tool_result', tool_use_id: c.id, content: 'Your reply was cut off at the length limit. Make the call again, shorter.', is_error: true })) });
+              continue;
+            }
             if (!calls.length) {
               // The model stopped without reporting: ask once more, plainly.
               messages.push({ role: 'user', content: 'Call the report tool now with what you found.' });
@@ -145,17 +171,7 @@ export async function checkSite(site: string, opts: RunOptions): Promise<RunResu
             const results: Block[] = [];
             for (const call of calls) {
               names.set(call.id, call.name);
-              if (call.name === 'report') {
-                const report = toReport(call.input, site);
-                if (report) {
-                  result.report = report;
-                  results.push({ type: 'tool_result', tool_use_id: call.id, content: 'Report received.' });
-                } else {
-                  results.push({ type: 'tool_result', tool_use_id: call.id, content: 'The report needs business, score, questions and fixes.', is_error: true });
-                }
-                continue;
-              }
-              results.push(await tool(call, ctx, result));
+              results.push(await tool(call, ctx, result, site));
             }
             messages.push({ role: 'user', content: results });
           }
@@ -193,13 +209,13 @@ async function chat(client: ModelClient, model: string, messages: Msg[], names: 
         'gen_ai.provider.name': 'anthropic',
         'gen_ai.request.model': model,
         'gen_ai.agent.name': AGENT_NAME,
-        'gen_ai.request.max_tokens': 2048,
-        'gen_ai.system_instructions': SYSTEM,
+        'gen_ai.request.max_tokens': MAX_TOKENS,
+        'gen_ai.system_instructions': SYSTEM_JSON,
         'gen_ai.input.messages': json(toSentryMessages(messages, names)),
       },
     },
     async (span) => {
-      const reply = await client.messages.create({ model, max_tokens: 2048, system: SYSTEM, messages, tools: TOOL_DEFINITIONS });
+      const reply = await client.messages.create({ model, max_tokens: MAX_TOKENS, system: SYSTEM, messages: withCacheMark(messages), tools: TOOL_DEFINITIONS });
       const input = totalInput(reply.usage);
       result.tokens.input += input;
       result.tokens.output += reply.usage.output_tokens;
@@ -220,7 +236,7 @@ async function chat(client: ModelClient, model: string, messages: Msg[], names: 
   );
 }
 
-async function tool(call: Extract<Block, { type: 'tool_use' }>, ctx: ToolContext, result: RunResult): Promise<Block> {
+async function tool(call: Extract<Block, { type: 'tool_use' }>, ctx: ToolContext, result: RunResult, site: string): Promise<Block> {
   const def = TOOL_DEFINITIONS.find((t) => t.name === call.name);
   return Sentry.startSpan(
     {
@@ -238,7 +254,14 @@ async function tool(call: Extract<Block, { type: 'tool_use' }>, ctx: ToolContext
     async (span) => {
       const t0 = Date.now();
       try {
-        const out = await runTool(call.name, call.input, ctx);
+        let out: string;
+        if (call.name === 'report') {
+          // The report is a tool call too, so a malformed one shows up red in Tool Errors.
+          const report = toReport(call.input, site);
+          if (!report) throw new ToolError('The report needs business, score, questions (hours, contact, location, prices, booking) and fixes.');
+          result.report = report;
+          out = 'Report received.';
+        } else out = await runTool(call.name, call.input, ctx);
         result.toolCalls.push({ name: call.name, ok: true, ms: Date.now() - t0, resultChars: out.length });
         span.setAttributes({ 'gen_ai.tool.call.result': out, 'front_door.result_chars': out.length });
         return { type: 'tool_result', tool_use_id: call.id, content: out };
