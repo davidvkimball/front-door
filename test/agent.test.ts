@@ -47,7 +47,7 @@ test('every fixture site gets a full report in both tool modes (scripted model)'
     assert.equal(harborRaw.report!.questions.find((q) => q.question === 'contact')!.found, false, 'raw HTML hid the phone number');
     assert.equal(harborLean.report!.questions.find((q) => q.question === 'booking')!.found, false, 'lean finds the dead booking link');
     const juniperRaw = await checkSite(f.urls.juniper, { client: new ScriptedClient(), model: 'scripted', mode: 'raw' });
-    assert.ok(juniperRaw.report!.questions.find((q) => q.question === 'booking')!.problem.includes('Invalid URL'), 'version one blamed the dentist for its own bug');
+    assert.ok(juniperRaw.report!.questions.find((q) => q.question === 'booking')!.problem.includes('Invalid URL'), 'the raw version blamed the dentist for its own bug');
   } finally {
     await f.close();
   }

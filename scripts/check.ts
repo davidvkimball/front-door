@@ -2,7 +2,7 @@
 //
 //   pnpm check                          # the three fixture sites (served locally)
 //   pnpm check https://example.com/     # a real site
-//   FRONT_DOOR_TOOLS=raw pnpm check     # version one's raw-HTML tools, to reproduce the before trace
+//   FRONT_DOOR_TOOLS=raw pnpm check     # the naive raw-HTML tools, to reproduce the before trace
 //
 // Environment: ANTHROPIC_API_KEY (without it a scripted model stands in), SENTRY_DSN (without it
 // nothing is sent), CLAUDE_MODEL (default claude-sonnet-5-5), FRONT_DOOR_TOOLS (lean or raw).

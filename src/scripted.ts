@@ -14,7 +14,7 @@ export class ScriptedClient implements ModelClient {
       this.calls++;
       const site = /https?:\/\/\S+/.exec(typeof p.messages[0].content === 'string' ? p.messages[0].content : '')?.[0] ?? '';
       const used = new Set<string>();
-      const pages: { url: string; text: string; links: { text: string; href: string }[] }[] = [];
+      const pages: { url: string; title: string; text: string; links: { text: string; href: string }[] }[] = [];
       const checks: string[] = [];
       for (const m of p.messages) {
         if (typeof m.content === 'string') continue;
@@ -23,11 +23,11 @@ export class ScriptedClient implements ModelClient {
           if (b.type === 'tool_result' && !b.is_error) {
             const r = JSON.parse(b.content) as Record<string, unknown>;
             if (typeof r.html === 'string') {
-              // Version one's raw HTML: the scripted model reads links as written, relative ones included.
+              // The raw version's HTML: the scripted model reads links as written, relative ones included.
               const view = readPage(r.html, String(r.url));
               const rawLinks = [...r.html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)].map((x) => ({ href: x[1], text: x[2].replace(/<[^>]+>/g, '').trim() }));
-              pages.push({ url: String(r.url), text: view.text, links: rawLinks });
-            } else if (typeof r.text === 'string') pages.push({ url: String(r.url), text: r.text, links: (r.links as { text: string; href: string }[]) ?? [] });
+              pages.push({ url: String(r.url), title: view.title, text: view.text, links: rawLinks });
+            } else if (typeof r.text === 'string') pages.push({ url: String(r.url), title: String(r.title ?? ''), text: r.text, links: (r.links as { text: string; href: string }[]) ?? [] });
             else if ('works' in r) checks.push(`${r.url}: ${r.works ? 'works' : `dead (${r.status ?? r.error})`}`);
           }
         }
@@ -55,7 +55,7 @@ export class ScriptedClient implements ModelClient {
       const price = line(/\$\d/);
       const dead = checks.filter((c) => c.includes('dead'));
       const report = {
-        business: pages[0]?.text.split('\n')[0] ?? site,
+        business: pages[0]?.title.split(/[|,]/)[0].trim() || site,
         score: 100 - 15 * [hours, phone, where, price].filter((x) => !x).length - 15 * dead.length,
         questions: [
           { question: 'hours', found: Boolean(hours), answer: hours, problem: /\b(AM|PM)\b/.test(hours) ? '' : 'No opening times in text a customer can read.' },

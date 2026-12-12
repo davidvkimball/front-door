@@ -1,10 +1,10 @@
 // The agent's tools: read a page, check a link. Two versions of fetch_page live here on purpose.
 //
-// "raw" is how version one worked: it handed the model the page's HTML as served. On a site built
-// with a page builder that is mostly inline scripts and styles, so every page cost tens of
+// "raw" is the naive version: it hands the model the page's HTML as served. On a site built
+// with a page builder that is mostly inline scripts and styles, so every page costs tens of
 // thousands of input tokens. "lean" (the default) hands over what a customer sees: the title, the
 // readable text, every link resolved to a full address, and images that have no alt text.
-// Keep "raw" so the before trace can be reproduced: FRONT_DOOR_TOOLS=raw.
+// "raw" stays so the before trace can be reproduced: FRONT_DOOR_TOOLS=raw.
 
 export type ToolMode = 'raw' | 'lean';
 
@@ -139,7 +139,7 @@ export async function runTool(name: string, input: Record<string, unknown>, ctx:
   const url = typeof input.url === 'string' ? input.url : '';
   if (name === 'fetch_page') {
     if (ctx.fetched.length >= ctx.maxPages) throw new ToolError(`Page budget used up (${ctx.maxPages} pages). Report what you found.`);
-    // Version one passed the model's address straight to fetch: a relative link ("/book") threw.
+    // The raw version passes the model's address straight to fetch: a relative link ("/book") throws.
     const target = ctx.mode === 'raw' ? url : resolve(url, ctx.base);
     if (!target) throw new ToolError(`Not an address a customer can open: ${url}`);
     ctx.fetched.push(target);

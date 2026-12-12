@@ -47,7 +47,7 @@ test('lean fetch_page returns readable text; raw returns HTML that the builder b
     assert.equal(raw.html.length, RAW_LIMIT);
     assert.doesNotMatch(raw.html, /418 Harbor Street/, 'the cut lands inside the builder blob, before the body');
 
-    // A relative address: lean resolves it, raw (version one) cannot open it.
+    // A relative address: lean resolves it, raw (the naive version) cannot open it.
     const services = JSON.parse(await runTool('fetch_page', { url: '/services' }, ctx(f.urls.harbor)));
     assert.match(services.text, /Prices vary/);
     await assert.rejects(runTool('fetch_page', { url: '/services' }, ctx(f.urls.harbor, 'raw')), ToolError);
@@ -56,7 +56,7 @@ test('lean fetch_page returns readable text; raw returns HTML that the builder b
   }
 });
 
-test('check_link reports dead links as findings, and version one mistook relative links for dead ones', async () => {
+test('check_link reports dead links as findings, and the raw version mistook relative links for dead ones', async () => {
   const f = await startFixtures();
   try {
     const dead = JSON.parse(await runTool('check_link', { url: `${f.urls.harbor}book` }, ctx(f.urls.harbor)));

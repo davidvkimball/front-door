@@ -1,0 +1,67 @@
+# Front Door
+
+An AI agent that visits a small business website the way a first-time customer does, and tells the owner what that customer could not find.
+
+Every customer comes with the same five questions: when are you open, how do I reach you, where are you, what does it cost, how do I book or order. Front Door starts at the home page, follows links like a person would, tests the booking and ordering links, and writes a one-page scorecard for the owner in plain words, with the fixes that matter most first.
+
+Every step is traced to [Sentry Agent Tracing](https://docs.sentry.io/product/agents/getting-started/): one agent span per site, a span for every model call (model, tokens, finish reason, the messages), and a span for every tool call (arguments, result, red when it fails), with the outgoing web requests nested under the tool that made them. The traces are how the agent got fixed; see [What the traces showed](#what-the-traces-showed).
+
+![The scorecard for Harbor Street Bikes](docs/report-1440.png)
+
+## Try it
+
+Needs Node 22.18 or newer (the scripts run `.ts` files directly) and pnpm.
+
+```sh
+pnpm install
+pnpm check            # checks the three sample sites, no keys needed
+pnpm test             # 13 tests, including the spans Sentry receives
+```
+
+With no keys a scripted model stands in, so you can see the whole loop (and a trace, if you add a DSN) without spending anything. For the real agent:
+
+```sh
+export ANTHROPIC_API_KEY=...     # Claude does the browsing and the judging
+export SENTRY_DSN=...            # a free Sentry Developer plan includes Agent Tracing
+pnpm check                       # the three sample sites
+pnpm check https://example.com/  # any real site
+```
+
+Scorecards land in `reports/` (one HTML page per site) and every run's totals are appended to `reports/runs.json`, so before and after can be compared from one file.
+
+Options by environment: `CLAUDE_MODEL` (default `claude-sonnet-5-5`), `FRONT_DOOR_TOOLS` (`lean`, the default, or `raw` for the naive raw-HTML tools), `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE` (defaults to `front-door@v2-lean` or `front-door@v1-raw`, so Sentry can compare the two).
+
+## The sample sites
+
+Three imaginary businesses in an imaginary town, served locally from `fixtures/`, each with a problem real small business sites have:
+
+| Site | What a customer trips on |
+|---|---|
+| Harbor Street Bikes | Built with a page builder: every page carries about 180 KB of inline builder script. The hours are only in an image. "Book a repair" goes to a page that does not exist. No prices. |
+| Juniper Family Dental | The home page and the hours page disagree (8 to 5 against 7:30 to 4:30, Friday open against closed). Booking means printing a PDF form and faxing it. |
+| Kettle & Crumb | Nearly right: hours, phone, menu with prices. But "Order ahead" points at a site that does not answer. |
+
+## How it is built
+
+- `src/agent.ts`: the loop. Claude gets three tools (`fetch_page`, `check_link`, `report`) and up to 14 model calls. Each run is wrapped in a `gen_ai.invoke_agent` span, each model call in a `gen_ai.chat` span, each tool call in a `gen_ai.execute_tool` span, with the attribute names from Sentry's manual instrumentation guide. `Sentry.setConversationId` groups each site check in the Conversations view.
+- `src/tools.ts`: the tools. `fetch_page` returns what a customer sees (title, readable text, every link as a full address, images with no alt text) instead of raw HTML. `check_link` treats a dead link as a finding for the report, not a failed tool.
+- `src/instrument.ts`: `Sentry.init`, loaded first with `node --import`. Tracing at 100%, prompts and tool results recorded (the pages are public websites).
+- `src/report.ts`: the owner's scorecard page.
+- `src/scripted.ts`: the stand-in model for runs without a key.
+- `test/`: the tools against the sample sites, the agent loop with a fake model, and the spans themselves, captured from the Sentry SDK's transport and checked for the right parents, attributes, token totals and error status.
+
+The Anthropic SDK 1.x is newer than the range Sentry's automatic Anthropic integration covers, which is one reason every span here is created by hand. The other is control: the agent span carries the site, the tool mode and the score, so Sentry can group and compare by them.
+
+## What the traces showed
+
+The obvious way to build this agent hands the model each page's raw HTML. Front Door keeps that naive version on a switch (`FRONT_DOOR_TOOLS=raw`, release `front-door@v1-raw`) and traces it next to the lean one. Run against the sample sites with Sentry on, the raw traces show three things (the numbers below are from the scripted model; the real ones are in the write-up):
+
+1. **Wasted tokens.** On Harbor Street Bikes one `fetch_page` result was 120,000 characters, the cut-off, and the chat span that read it took about 48,000 input tokens. The lean run of the same site took about 5,500 for the whole check.
+2. **A wrong answer the agent could not have got right.** The cut-off landed inside the page builder's script, before the page body, so the model never saw the phone number or the address and reported them missing. The `gen_ai.tool.call.result` on the span showed why at a glance: not a word of visible text.
+3. **A false alarm that was the tool's bug.** The raw version told the dentist their booking page was dead. The `check_link` span's arguments showed the model had passed `/new-patients.html`, a relative link copied from the HTML, and the result said `Invalid URL`. The site was fine; the tool never resolved the address.
+
+The fix, all in `src/tools.ts`: read the page the way a customer does (text, links resolved to full addresses, images missing alt text) and resolve every address against the page it came from. Both versions stay in the code so anyone can reproduce the before and after traces.
+
+## License
+
+MIT. The sample sites, their businesses and their text are made up for this project.

@@ -10,8 +10,9 @@ export function renderReport(report: Report, site: string, run: Pick<RunResult, 
   const tone = report.score >= 80 ? 'good' : report.score >= 50 ? 'fair' : 'poor';
   const rows = report.questions
     .map(
-      (q) => `<li class="q ${q.found ? 'yes' : 'no'}">
-  <span class="mark" aria-hidden="true">${q.found ? '&#10003;' : '&#33;'}</span>
+      (q) => `<li class="q ${q.found ? (q.problem ? 'partly' : 'yes') : 'no'}">
+  <span class="mark" aria-hidden="true">${q.found && !q.problem ? '&#10003;' : '&#33;'}</span>
+  <span class="visually-hidden">${q.found ? (q.problem ? 'Found, with a problem:' : 'Found:') : 'Not found:'}</span>
   <div><h3>${esc(LABEL[q.question] ?? q.question)}</h3>
   <p>${q.answer ? esc(q.answer) : '<em>A customer could not find this.</em>'}</p>
   ${q.problem ? `<p class="problem">${esc(q.problem)}</p>` : ''}</div>
@@ -43,6 +44,8 @@ export function renderReport(report: Report, site: string, run: Pick<RunResult, 
   .mark { width: 1.75rem; height: 1.75rem; border-radius: 50%; display: grid; place-items: center; font: 700 0.95rem/1 system-ui, sans-serif; color: #fff; }
   .yes .mark { background: var(--good); }
   .no .mark { background: var(--poor); }
+  .partly .mark { background: var(--fair); }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .problem { color: var(--poor); margin-top: 0.35rem !important; font-size: 0.95rem; }
   ol { padding-left: 1.25rem; }
   ol li { margin-bottom: 0.75rem; }
