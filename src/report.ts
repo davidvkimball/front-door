@@ -40,7 +40,7 @@ export function renderReport(report: Report, site: string, run: Pick<RunResult, 
   ul { list-style: none; padding: 0; margin: 0; }
   .q { display: grid; grid-template-columns: 2rem 1fr; gap: 0.75rem; padding: 1rem 0; border-bottom: 1px solid var(--line); }
   .q h3 { margin: 0 0 0.25rem; font: 600 1rem/1.3 system-ui, sans-serif; }
-  .q p { margin: 0; }
+  .q p { margin: 0; overflow-wrap: anywhere; }
   .mark { width: 1.75rem; height: 1.75rem; border-radius: 50%; display: grid; place-items: center; font: 700 0.95rem/1 system-ui, sans-serif; color: #fff; }
   .yes .mark { background: var(--good); }
   .no .mark { background: var(--poor); }
