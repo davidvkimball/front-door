@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { request } from 'node:http';
 import { createApp } from '../src/server.ts';
 import { startFixtures } from '../src/fixtures.ts';
 import { ScriptedClient } from '../src/scripted.ts';
@@ -37,6 +38,10 @@ test('the web page streams each step and then the scorecard', async () => {
     const raw = events(await (await fetch(`${base}/api/check?mode=raw&url=${encodeURIComponent(f.urls.harbor)}`)).text());
     assert.ok(raw.some((e) => e.event === 'step' && /characters of raw HTML/.test(e.data.summary ?? '')));
 
+    assert.equal((await fetch(`${base}/api/check?url=x`, { headers: { 'sec-fetch-site': 'cross-site' } })).status, 403);
+    // fetch will not send a custom Host header, so use http.request for the rebinding case.
+    const status = await new Promise<number>((ok) => request(`${base}/api/check?url=x`, { headers: { host: 'evil.example' } }, (r) => { r.resume(); ok(r.statusCode ?? 0); }).end());
+    assert.equal(status, 403);
     const bad = events(await (await fetch(`${base}/api/check?url=${encodeURIComponent('ftp://x')}`)).text());
     assert.deepEqual(bad.map((e) => e.event), ['failed']);
   } finally {

@@ -37,6 +37,13 @@ export function createApp(opts: AppOptions): Server {
       return;
     }
     if (u.pathname === '/api/check') {
+      // Each check spends model tokens: only this page may start one. Another site open in the same
+      // browser (a cross-site request, or a DNS-rebound host name) is refused.
+      const host = (req.headers.host ?? '').replace(/:\d+$/, '');
+      if (req.headers['sec-fetch-site'] === 'cross-site' || !['127.0.0.1', 'localhost', '[::1]'].includes(host)) {
+        res.writeHead(403, { 'content-type': 'text/plain' }).end('Checks can only be started from the Front Door page.');
+        return;
+      }
       let site = (u.searchParams.get('url') ?? '').trim();
       if (site && !/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(site)) site = `https://${site}`;
       let valid = false;
