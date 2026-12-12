@@ -15,7 +15,7 @@ Needs Node 22.18 or newer (the scripts run `.ts` files directly) and pnpm.
 ```sh
 pnpm install
 pnpm check            # checks the three sample sites, no keys needed
-pnpm test             # 14 tests, including the spans Sentry receives
+pnpm test             # 16 tests, including the spans Sentry receives
 ```
 
 With no keys a scripted model stands in, so you can see the whole loop (and a trace, if you add a DSN) without spending anything. For the real agent:
@@ -51,12 +51,15 @@ Three imaginary businesses in an imaginary town, served locally from `fixtures/`
 
 - `src/agent.ts`: the loop. Claude gets three tools (`fetch_page`, `check_link`, `report`) and up to 14 model calls. Each run is wrapped in a `gen_ai.invoke_agent` span, each model call in a `gen_ai.chat` span, each tool call in a `gen_ai.execute_tool` span, with the attribute names from Sentry's manual instrumentation guide. `Sentry.setConversationId` groups each site check in the Conversations view.
 - `src/tools.ts`: the tools. `fetch_page` returns what a customer sees (title, readable text, every link as a full address, images with no alt text) instead of raw HTML. `check_link` treats a dead link as a finding for the report, not a failed tool.
-- `src/instrument.ts`: `Sentry.init`, loaded first with `node --import`. Tracing at 100%, prompts and tool results recorded (the pages are public websites).
+- `src/instrument.ts` and `src/sentry-options.ts`: `Sentry.init`, loaded first with `node --import`. Tracing at 100%, prompts and tool results recorded (the pages are public websites), the automatic Anthropic integration off.
+- Guard rails in `src/tools.ts`: `fetch_page` stays on the site being checked, neither tool reaches a private or local address, bodies stop at 2 MB, long pages keep their start and their footer, phone and email links count as working.
 - `src/report.ts`: the owner's scorecard page.
 - `src/scripted.ts`: the stand-in model for runs without a key.
 - `test/`: the tools against the sample sites, the agent loop with a fake model, and the spans themselves, captured from the Sentry SDK's transport and checked for the right parents, attributes, token totals and error status.
 
-The Anthropic SDK 1.x is newer than the range Sentry's automatic Anthropic integration covers, which is one reason every span here is created by hand. The other is control: the agent span carries the site, the tool mode and the score, so Sentry can group and compare by them.
+Sentry 11 instruments the Anthropic SDK on its own. Front Door switches that integration off (`src/sentry-options.ts`) and creates every span by hand instead, so the agent, model and tool spans are one consistent set and carry the agent's own attributes (site, tool mode, score). With both on, every model call showed up twice and its tokens were counted twice; `test/real-sdk.test.ts` runs the agent through the real SDK against a fake API on localhost and fails if that comes back.
+
+Each model call also marks the end of the conversation so far as a prompt-cache breakpoint, so the pages already read are billed as cache reads on the next call (`gen_ai.usage.cache_read.input_tokens` on the chat span).
 
 ## What the traces showed
 
