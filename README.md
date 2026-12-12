@@ -15,7 +15,7 @@ Needs Node 22.18 or newer (the scripts run `.ts` files directly) and pnpm.
 ```sh
 pnpm install
 pnpm check            # checks the three sample sites, no keys needed
-pnpm test             # 13 tests, including the spans Sentry receives
+pnpm test             # 14 tests, including the spans Sentry receives
 ```
 
 With no keys a scripted model stands in, so you can see the whole loop (and a trace, if you add a DSN) without spending anything. For the real agent:
@@ -27,7 +27,13 @@ pnpm check                       # the three sample sites
 pnpm check https://example.com/  # any real site
 ```
 
-Scorecards land in `reports/` (one HTML page per site) and every run's totals are appended to `reports/runs.json`, so before and after can be compared from one file.
+Scorecards land in `reports/` (one HTML page per site) and every run's totals are appended to `reports/runs.json`. To compare the naive version with the current one:
+
+```sh
+FRONT_DOOR_TOOLS=raw pnpm check   # before: raw HTML tools
+pnpm check                        # after: lean tools
+pnpm compare                      # Markdown table of the latest run of each site in each mode
+```
 
 Options by environment: `CLAUDE_MODEL` (default `claude-sonnet-5-5`), `FRONT_DOOR_TOOLS` (`lean`, the default, or `raw` for the naive raw-HTML tools), `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE` (defaults to `front-door@v2-lean` or `front-door@v1-raw`, so Sentry can compare the two).
 
