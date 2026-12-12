@@ -51,6 +51,13 @@ test('lean fetch_page returns readable text; raw returns HTML that the builder b
     const services = JSON.parse(await runTool('fetch_page', { url: '/services' }, ctx(f.urls.harbor)));
     assert.match(services.text, /Prices vary/);
     await assert.rejects(runTool('fetch_page', { url: '/services' }, ctx(f.urls.harbor, 'raw')), ToolError);
+
+    // A PDF is reported as a download, not read as a page.
+    const pdf = JSON.parse(await runTool('fetch_page', { url: '/forms/new-patient-form.pdf' }, ctx(f.urls.juniper)));
+    assert.equal(pdf.type, 'application/pdf');
+    assert.match(pdf.note, /download/);
+    const missing = JSON.parse(await runTool('fetch_page', { url: '/nope' }, ctx(f.urls.harbor)));
+    assert.equal(missing.status, 404);
   } finally {
     await f.close();
   }

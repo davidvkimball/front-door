@@ -149,9 +149,15 @@ export async function runTool(name: string, input: Record<string, unknown>, ctx:
     } catch (e) {
       throw new ToolError(`Could not open ${target}: ${e instanceof Error ? e.message : String(e)}`);
     }
+    const type = res.headers.get('content-type') ?? '';
+    if (ctx.mode === 'lean' && type && !/html|text\/plain|xml/i.test(type)) {
+      // A PDF menu or form is a finding in itself: a customer has to download it to read it.
+      await res.body?.cancel();
+      return JSON.stringify({ url: res.url || target, status: res.status, type, note: 'Not a web page: a customer has to download this file to read it.' });
+    }
     const html = await res.text();
     if (ctx.mode === 'raw') return JSON.stringify({ url: target, status: res.status, html: html.slice(0, RAW_LIMIT) });
-    if (!res.ok) return JSON.stringify({ url: target, status: res.status, note: 'The page did not load for a customer.' });
+    if (!res.ok) return JSON.stringify({ url: res.url || target, status: res.status, note: 'The page did not load for a customer.' });
     return JSON.stringify(readPage(html, res.url || target, res.status));
   }
   if (name === 'check_link') {
