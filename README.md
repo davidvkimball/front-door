@@ -4,7 +4,7 @@ An AI agent that visits a small business website the way a first-time customer d
 
 Every customer comes with the same five questions: when are you open, how do I reach you, where are you, what does it cost, how do I book or order. Front Door starts at the home page, follows links like a person would, tests the booking and ordering links, and writes a one-page scorecard for the owner in plain words, with the fixes that matter most first.
 
-Every step is traced to [Sentry Agent Tracing](https://docs.sentry.io/product/agents/getting-started/): one agent span per site, a span for every model call (model, tokens, finish reason, the messages), and a span for every tool call (arguments, result, red when it fails), with the outgoing web requests nested under the tool that made them. The traces are how the agent got fixed; see [What the traces showed](#what-the-traces-showed).
+Every step is traced to [Sentry Agent Tracing](https://docs.sentry.io/product/agents/getting-started/): one agent span per site, a span for every model call (model, tokens, finish reason, the messages), and a span for every tool call (arguments, result, red when it fails), with the outgoing web requests nested under the tool that made them. The naive first version was built on purpose to see what the traces would show; see [What the traces showed](#what-the-traces-showed).
 
 ![The web page after checking Harbor Street Bikes: the agent's steps on the left, the scorecard on the right](docs/web-1440.png)
 
@@ -16,7 +16,7 @@ Needs Node 22.18 or newer (the scripts run `.ts` files directly) and pnpm.
 pnpm install
 pnpm check            # checks the three sample sites, no keys needed
 pnpm start            # the web page at http://127.0.0.1:4321/ (watch the steps live)
-pnpm test             # 17 tests, including the spans Sentry receives
+pnpm test             # 18 tests, including the spans Sentry receives
 ```
 
 With no keys a scripted model stands in, so you can see the whole loop (and a trace, if you add a DSN) without spending anything. For the real agent:
@@ -44,7 +44,7 @@ Three imaginary businesses in an imaginary town, served locally from `fixtures/`
 
 | Site | What a customer trips on |
 |---|---|
-| Harbor Street Bikes | Built with a page builder: every page carries about 180 KB of inline builder script. The hours are only in an image. "Book a repair" goes to a page that does not exist. No prices. |
+| Harbor Street Bikes | Built with a page builder: every page carries about 280 KB of inline builder script. The hours are only in an image. "Book a repair" goes to a page that does not exist. No prices. |
 | Juniper Family Dental | The home page and the hours page disagree (8 to 5 against 7:30 to 4:30, Friday open against closed). Booking means printing a PDF form and faxing it. |
 | Kettle & Crumb | Nearly right: hours, phone, menu with prices. But "Order ahead" points at a site that does not answer. |
 
@@ -71,7 +71,7 @@ The obvious way to build this agent hands the model each page's raw HTML. Front 
 2. **A wrong answer the agent could not have got right.** The cut-off landed inside the page builder's script, before the page body, so the model never saw the phone number or the address and reported them missing. The `gen_ai.tool.call.result` on the span showed why at a glance: not a word of visible text.
 3. **A false alarm that was the tool's bug.** The raw version told the dentist their booking page was dead. The `check_link` span's arguments showed the model had passed `/new-patients.html`, a relative link copied from the HTML, and the result said `Invalid URL`. The site was fine; the tool never resolved the address. It was also a green span: a dead link is a successful `check_link` call, so Sentry's Tool Errors never showed it. Every `check_link` span now carries `front_door.link_works`, `front_door.link_status` and `front_door.link_error`, so one Explore query (`gen_ai.tool.name:check_link front_door.link_works:false`) lists every link the agent called dead, by release.
 
-The fix, all in `src/tools.ts`: read the page the way a customer does (text, links resolved to full addresses, images missing alt text) and resolve every address against the page it came from. Both versions stay in the code so anyone can reproduce the before and after traces.
+The fix, all in `src/tools.ts`: read the page the way a customer does (text, links resolved to full addresses, images missing alt text) and resolve every address against the site's address. Both versions stay in the code so anyone can reproduce the before and after traces.
 
 ## License
 

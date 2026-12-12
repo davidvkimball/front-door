@@ -15,7 +15,7 @@ const ROOT = join(import.meta.dirname, '..', 'fixtures');
 
 /**
  * What a page builder puts in every page: component tree, fonts, experiments and tracking config
- * as one inline JSON blob plus runtime. About 180 KB, the same on every page, none of it visible.
+ * as one inline JSON blob plus runtime. About 280 KB, the same on every page, none of it visible.
  */
 export function builderBloat(): string {
   const blocks = Array.from({ length: 900 }, (_, i) => ({

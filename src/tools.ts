@@ -15,7 +15,7 @@ export interface ToolContext {
   /** Highest number of pages one run may fetch. */
   maxPages: number;
   fetch: typeof fetch;
-  /** The site being checked; relative links resolve against the page they came from, or this. */
+  /** The site being checked; relative links resolve against this address. */
   base: string;
 }
 
