@@ -79,6 +79,10 @@ test('a run sends one invoke_agent span with chat and execute_tool children, tok
     assert.equal(chats.reduce((n, c) => n + Number(attr(c, 'gen_ai.usage.input_tokens')), 0), r.tokens.input);
     assert.deepEqual(tools.map((t) => attr(t, 'gen_ai.tool.name')), ['fetch_page', 'fetch_page', 'check_link', 'report']);
     assert.match(String(attr(tools[0], 'gen_ai.tool.call.result')), /Every day, 7 AM to 3 PM/);
+    const link = tools.find((t) => attr(t, 'gen_ai.tool.name') === 'check_link')!;
+    assert.equal(link.status, 'ok', 'a dead link is a finding, so the span stays green');
+    assert.equal(attr(link, 'front_door.link_works'), false);
+    assert.match(String(attr(link, 'front_door.link_error')), /EAI_AGAIN|ENOTFOUND|getaddrinfo|fetch failed/);
     // The outgoing request sits under its tool span, so a slow site shows up as a slow tool.
     const gets = all.filter((s) => String(attr(s, 'sentry.op')).startsWith('http.client'));
     assert.ok(gets.some((g) => tools.some((t) => t.span_id === g.parent_span_id)));

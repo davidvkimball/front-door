@@ -275,6 +275,16 @@ async function tool(call: Extract<Block, { type: 'tool_use' }>, ctx: ToolContext
         } else out = await runTool(call.name, call.input, ctx);
         result.toolCalls.push({ name: call.name, ok: true, ms: Date.now() - t0, resultChars: out.length });
         span.setAttributes({ 'gen_ai.tool.call.result': out, 'front_door.result_chars': out.length });
+        if (call.name === 'check_link') {
+          // A dead link is a successful tool call (a finding), so the span stays green. These
+          // attributes make dead links searchable in Sentry, by release, without opening each span.
+          try {
+            const r = JSON.parse(out) as { works?: boolean; status?: number; error?: string };
+            span.setAttributes({ 'front_door.link_works': r.works === true, ...(r.status ? { 'front_door.link_status': r.status } : {}), ...(r.error ? { 'front_door.link_error': r.error } : {}) });
+          } catch {
+            // not JSON: nothing to add
+          }
+        }
         return { type: 'tool_result', tool_use_id: call.id, content: out };
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e);
