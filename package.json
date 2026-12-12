@@ -1,0 +1,25 @@
+{
+  "name": "front-door",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Front Door: an AI agent that checks a small business website the way a customer would, traced end to end with Sentry Agent Tracing.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "check": "node --import ./src/instrument.ts scripts/check.ts",
+    
+    "test": "node --test \"test/*.test.ts\"",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@sentry/node": "^11.27.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
+  }
+}
