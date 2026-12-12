@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Front Door cover</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 100%; height: 100%; }
+  body { background: #f7f3ec; color: #1d1a16; font-family: ui-serif, Georgia, serif; display: grid; grid-template-columns: 1fr 1.15fr; gap: 5vw; align-items: center; padding: 0 6vw; overflow: hidden; }
+  .kicker { font: 600 1.6vw/1 system-ui, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: #9a6412; }
+  h1 { font-size: 8.4vw; line-height: 0.95; margin: 2.2vw 0 2.4vw; letter-spacing: -0.02em; }
+  p { font-size: 2.3vw; line-height: 1.3; color: #4a443c; max-width: 30vw; }
+  .trace { background: #fffdf9; border: 1px solid #e4dccf; padding: 2.4vw 2.4vw 2vw; font: 1.25vw/1 ui-monospace, "SF Mono", Menlo, monospace; box-shadow: 0 1.2vw 3vw rgba(60, 40, 10, 0.08); }
+  .row { display: grid; grid-template-columns: 17vw 1fr; align-items: center; gap: 1vw; height: 3.1vw; }
+  .row span { white-space: nowrap; overflow: hidden; color: #4a443c; }
+  .row.child span { padding-left: 1.4vw; }
+  .row.grand span { padding-left: 2.8vw; color: #8a8278; }
+  .bar { height: 1.7vw; border-radius: 0.3vw; position: relative; }
+  .bar i { position: absolute; left: calc(100% + 0.6vw); top: 50%; transform: translateY(-50%); font-style: normal; color: #6b645b; white-space: nowrap; }
+  .agent { background: #1d1a16; }
+  .chat { background: #c98a2b; }
+  .tool { background: #2f6b45; }
+  .http { background: #9cb8a5; }
+  .err { background: #a33a2c; }
+  .head { display: flex; justify-content: space-between; margin-bottom: 1.4vw; font: 600 1.2vw/1 system-ui, sans-serif; color: #6b645b; letter-spacing: 0.06em; text-transform: uppercase; }
+</style>
+</head>
+<body>
+  <div>
+    <div class="kicker">AI agent · traced with Sentry</div>
+    <h1>Front Door</h1>
+    <p>Checks a small business website the way a first-time customer does, and shows every step it took.</p>
+  </div>
+  <div class="trace" aria-hidden="true">
+    <div class="head"><span>invoke_agent front-door</span><span>harbor street bikes</span></div>
+    <div class="row"><span>invoke_agent</span><div class="bar agent" style="width: 80%"></div></div>
+    <div class="row child"><span>chat</span><div class="bar chat" style="margin-left: 0%; width: 14%"><i>1.2k tok</i></div></div>
+    <div class="row child"><span>fetch_page /</span><div class="bar tool" style="margin-left: 14%; width: 6%"></div></div>
+    <div class="row grand"><span>GET /</span><div class="bar http" style="margin-left: 14.5%; width: 4.5%"></div></div>
+    <div class="row child"><span>chat</span><div class="bar chat" style="margin-left: 20%; width: 16%"><i>2.4k tok</i></div></div>
+    <div class="row child"><span>fetch_page /contact</span><div class="bar tool" style="margin-left: 36%; width: 5%"></div></div>
+    <div class="row child"><span>chat</span><div class="bar chat" style="margin-left: 41%; width: 15%"><i>3.1k tok</i></div></div>
+    <div class="row child"><span>check_link /book</span><div class="bar tool" style="margin-left: 56%; width: 5%"></div></div>
+    <div class="row grand"><span>GET /book</span><div class="bar err" style="margin-left: 56.5%; width: 4%"><i>404</i></div></div>
+    <div class="row child"><span>chat → report</span><div class="bar chat" style="margin-left: 61%; width: 18%"><i>58</i></div></div>
+  </div>
+</body>
+</html>

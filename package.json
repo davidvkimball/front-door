@@ -10,6 +10,7 @@
   },
   "scripts": {
     "check": "node --import ./src/instrument.ts scripts/check.ts",
+    "compare": "node scripts/compare.ts",
     
     "test": "node --test \"test/*.test.ts\"",
     "typecheck": "tsc --noEmit"
