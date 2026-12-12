@@ -22,11 +22,60 @@ export interface ToolContext {
 export const RAW_LIMIT = 120_000;
 export const TEXT_LIMIT = 6_000;
 export const MAX_LINKS = 40;
+/** Most of a page body read (2 MB); the rest is never downloaded. */
+export const BODY_LIMIT = 2_000_000;
+
+/** Read a response body up to `limit` bytes, then stop downloading. */
+export async function readBody(res: Response, limit = BODY_LIMIT): Promise<{ text: string; cut: boolean }> {
+  if (!res.body) return { text: '', cut: false };
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  let cut = false;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    size += value.byteLength;
+    if (size >= limit) {
+      cut = true;
+      await reader.cancel();
+      break;
+    }
+  }
+  return { text: new TextDecoder().decode(Buffer.concat(chunks).subarray(0, limit)), cut };
+}
+
+const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[?::1\]?$|\[?f[cd][0-9a-f]{2}:|\[?fe80:)/i;
+
+/**
+ * Where the agent may go. fetch_page stays on the site being checked (a customer reads that site;
+ * other sites are only link-checked). Neither tool reaches a private or local address unless the
+ * site itself is on one (the sample sites run on 127.0.0.1), so text on a page cannot steer the
+ * agent into a private network.
+ */
+export function allowed(target: string, base: string, sameSiteOnly: boolean): string | undefined {
+  let u: URL;
+  let b: URL;
+  try {
+    u = new URL(target);
+    b = new URL(base);
+  } catch {
+    return 'Not a full web address.';
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return `Only web pages can be opened, not ${u.protocol} links.`;
+  if (sameSiteOnly && u.host !== b.host) return `That page is on another site (${u.host}). Use check_link to test links that leave ${b.host}.`;
+  if (PRIVATE_HOST.test(u.hostname) && u.hostname !== b.hostname) return 'That is a private or local address, not part of the business website.';
+  return undefined;
+}
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', copy: '©', mdash: '-', ndash: '-' };
 export const decode = (s: string) =>
   s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
-    if (e[0] === '#') return String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10));
+    if (e[0] === '#') {
+      const cp = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return Number.isInteger(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '\uFFFD';
+    }
     return ENTITIES[e.toLowerCase()] ?? m;
   });
 
@@ -54,12 +103,14 @@ export interface PageView {
   links: { text: string; href: string }[];
   imagesWithoutAlt: string[];
   htmlBytes: number;
+  trimmed?: string;
 }
 
 /** What a customer sees on a page: title, readable text, links and images missing alt text. */
 export function readPage(html: string, url: string, status = 200): PageView {
   const title = decode(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]?.trim() ?? '');
   const body = html
+    .slice(0, BODY_LIMIT)
     .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/<(script|style|noscript|svg|template|head)\b[\s\S]*?<\/\1>/gi, ' ');
   const links: PageView['links'] = [];
@@ -85,7 +136,15 @@ export function readPage(html: string, url: string, status = 200): PageView {
     .map((l) => l.replace(/\s+/g, ' ').replace(/(\s*\|\s*)+$/, '').replace(/ ([.,;:!?])(?=\s|$)/g, '$1').trim())
     .filter(Boolean)
     .join('\n');
-  return { url, status, title, text: text.slice(0, TEXT_LIMIT), links: links.slice(0, MAX_LINKS), imagesWithoutAlt, htmlBytes: Buffer.byteLength(html) };
+  // Long pages keep their start and their end: hours, address and phone usually sit in the footer.
+  const clipped = text.length > TEXT_LIMIT ? `${text.slice(0, TEXT_LIMIT - 2000)}\n[... ${text.length - TEXT_LIMIT} characters of the middle left out ...]\n${text.slice(-2000)}` : text;
+  // Links a customer acts on come first, so they survive the cap.
+  const act = (l: { text: string; href: string }) => /^(tel|mailto|sms):|book|order|appointment|reserve|schedule|contact|hours|menu|price/i.test(`${l.href} ${l.text}`);
+  const ranked = [...links.filter(act), ...links.filter((l) => !act(l))];
+  return {
+    url, status, title, text: clipped, links: ranked.slice(0, MAX_LINKS), imagesWithoutAlt, htmlBytes: Buffer.byteLength(html),
+    ...(text.length > TEXT_LIMIT || links.length > MAX_LINKS ? { trimmed: `Text ${text.length} characters, ${links.length} links; showing at most ${TEXT_LIMIT} characters and ${MAX_LINKS} links.` } : {}),
+  };
 }
 
 export const TOOL_DEFINITIONS = [
@@ -142,27 +201,36 @@ export async function runTool(name: string, input: Record<string, unknown>, ctx:
     // The raw version passes the model's address straight to fetch: a relative link ("/book") throws.
     const target = ctx.mode === 'raw' ? url : resolve(url, ctx.base);
     if (!target) throw new ToolError(`Not an address a customer can open: ${url}`);
+    // A relative address (raw version) fails here exactly as fetch would fail on it.
+    const refused = /^https?:/i.test(target) ? allowed(target, ctx.base, true) : undefined;
+    if (refused) throw new ToolError(refused);
     ctx.fetched.push(target);
     let res: Response;
+    let html: string;
+    let cut = false;
     try {
       res = await ctx.fetch(target, { redirect: 'follow', signal: AbortSignal.timeout(10_000) });
+      const type = res.headers.get('content-type') ?? '';
+      if (ctx.mode === 'lean' && type && !/html|text\/plain|xml/i.test(type)) {
+        // A PDF menu or form is a finding in itself: a customer has to download it to read it.
+        await res.body?.cancel();
+        return JSON.stringify({ url: res.url || target, status: res.status, type, note: 'Not a web page: a customer has to download this file to read it.' });
+      }
+      ({ text: html, cut } = await readBody(res));
     } catch (e) {
       throw new ToolError(`Could not open ${target}: ${e instanceof Error ? e.message : String(e)}`);
     }
-    const type = res.headers.get('content-type') ?? '';
-    if (ctx.mode === 'lean' && type && !/html|text\/plain|xml/i.test(type)) {
-      // A PDF menu or form is a finding in itself: a customer has to download it to read it.
-      await res.body?.cancel();
-      return JSON.stringify({ url: res.url || target, status: res.status, type, note: 'Not a web page: a customer has to download this file to read it.' });
-    }
-    const html = await res.text();
     if (ctx.mode === 'raw') return JSON.stringify({ url: target, status: res.status, html: html.slice(0, RAW_LIMIT) });
     if (!res.ok) return JSON.stringify({ url: res.url || target, status: res.status, note: 'The page did not load for a customer.' });
-    return JSON.stringify(readPage(html, res.url || target, res.status));
+    return JSON.stringify({ ...readPage(html, res.url || target, res.status), ...(cut ? { bodyCut: `Only the first ${BODY_LIMIT / 1e6} MB of this page was read.` } : {}) });
   }
   if (name === 'check_link') {
     const target = ctx.mode === 'raw' ? url : resolve(url, ctx.base);
     if (!target) throw new ToolError(`Not an address: ${url}`);
+    // Phone, email and text links open an app on the customer's phone: nothing to fetch.
+    if (/^(tel|mailto|sms):/i.test(target)) return JSON.stringify({ url: target, works: true, note: 'Opens the phone, email or messages app. Not checked further.' });
+    const refused = /^https?:/i.test(target) ? allowed(target, ctx.base, false) : undefined;
+    if (refused) throw new ToolError(refused);
     try {
       const res = await ctx.fetch(target, { method: 'GET', redirect: 'follow', signal: AbortSignal.timeout(10_000) });
       await res.body?.cancel();

@@ -100,3 +100,41 @@ test('fixtures do not serve files outside their folder', async () => {
     await f.close();
   }
 });
+
+test('guards: where the agent may go, phone links, bad entities, long pages, big bodies, bad escapes', async () => {
+  const { allowed, decode, readBody, TEXT_LIMIT } = await import('../src/tools.ts');
+  const base = 'https://shop.example/';
+  assert.equal(allowed('https://shop.example/menu', base, true), undefined);
+  assert.match(allowed('https://other.example/', base, true)!, /another site/);
+  assert.equal(allowed('https://other.example/', base, false), undefined);
+  for (const bad of ['http://169.254.169.254/latest/meta-data', 'http://127.0.0.1:8080/', 'http://192.168.1.1/', 'http://[::1]/']) assert.match(allowed(bad, base, false)!, /private or local/, bad);
+  assert.equal(allowed('http://127.0.0.1:9/x', 'http://127.0.0.1:9/', true), undefined, 'a local site may read itself');
+  assert.match(allowed('file:///etc/passwd', base, false)!, /Only web pages/);
+
+  const c = ctx(base);
+  assert.equal(JSON.parse(await runTool('check_link', { url: 'tel:+13605550142' }, c)).works, true);
+  assert.equal(JSON.parse(await runTool('check_link', { url: 'mailto:shop@example.com' }, c)).works, true);
+  await assert.rejects(runTool('check_link', { url: 'http://169.254.169.254/' }, c), /private or local/);
+  await assert.rejects(runTool('fetch_page', { url: 'https://other.example/' }, c), /another site/);
+
+  assert.equal(decode('a&#99999999;b&#x41;'), 'a�bA');
+
+  const long = `<p>${'word '.repeat(3000)}</p><footer>Open 9 to 5. Call 360 555 0101</footer>`;
+  const v = readPage(long, base);
+  assert.ok(v.text.length <= TEXT_LIMIT + 100);
+  assert.match(v.text, /Call 360 555 0101$/, 'the footer survives');
+  assert.match(v.trimmed!, /showing at most/);
+
+  const big = new Response('x'.repeat(5000));
+  const r = await readBody(big, 1000);
+  assert.deepEqual([r.text.length, r.cut], [1000, true]);
+
+  const f = await startFixtures();
+  try {
+    const res = await fetch(`${f.urls.kettle}100%`);
+    assert.equal(res.status, 400);
+    assert.equal((await fetch(f.urls.kettle)).status, 200, 'the server is still up');
+  } finally {
+    await f.close();
+  }
+});

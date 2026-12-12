@@ -36,7 +36,13 @@ export function serveSite(name: SiteName): Server {
   const dir = join(ROOT, name);
   const bloat = name === 'harbor' ? builderBloat() : '';
   return createServer((req, res) => {
-    const path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
+    let path: string;
+    try {
+      path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
+    } catch {
+      res.writeHead(400, { 'content-type': 'text/plain' }).end('Bad address');
+      return;
+    }
     if (path.startsWith('/img/')) {
       res.writeHead(200, { 'content-type': 'image/png' }).end(PNG);
       return;

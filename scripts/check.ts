@@ -1,7 +1,7 @@
 // Check websites the way a new customer would, and trace every step to Sentry.
 //
 //   pnpm check                          # the three fixture sites (served locally)
-//   pnpm check https://example.com/     # a real site
+//   pnpm check https://example.com/     # a real site (example.com works too)
 //   FRONT_DOOR_TOOLS=raw pnpm check     # the naive raw-HTML tools, to reproduce the before trace
 //
 // Environment: ANTHROPIC_API_KEY (without it a scripted model stands in), SENTRY_DSN (without it
@@ -18,7 +18,8 @@ const mode = process.env.FRONT_DOOR_TOOLS === 'raw' ? 'raw' : 'lean';
 const key = process.env.ANTHROPIC_API_KEY;
 const client: ModelClient = key ? (new Anthropic({ apiKey: key }) as unknown as ModelClient) : new ScriptedClient();
 const model = key ? (process.env.CLAUDE_MODEL ?? DEFAULT_MODEL) : 'scripted';
-const args = process.argv.slice(2).filter((a) => /^https?:\/\//.test(a));
+// "example.com" or "example.com/shop" mean https://example.com/...
+const args = process.argv.slice(2).filter((a) => !a.startsWith('-')).map((a) => (/^https?:\/\//i.test(a) ? a : `https://${a}`));
 const fixtures = args.length ? undefined : await startFixtures();
 const sites = args.length ? args : Object.values(fixtures!.urls);
 
@@ -26,27 +27,38 @@ if (!key) console.log('No ANTHROPIC_API_KEY: a scripted model stands in (token c
 if (!process.env.SENTRY_DSN) console.log('No SENTRY_DSN: traces are not sent anywhere.');
 console.log(`Tools: ${mode}. Model: ${model}.\n`);
 
-mkdirSync('reports', { recursive: true });
 const runs: (RunResult & { mode: string; model: string; at: string })[] = [];
-const stamp = Date.now().toString(36);
-for (const site of sites) {
-  const label = fixtures ? (Object.entries(fixtures.urls).find(([, u]) => u === site)?.[0] ?? site) : site;
-  const r = await checkSite(site, { client, model, mode, conversationId: `check-${slug(label)}-${stamp}` });
-  runs.push({ ...r, site: label, mode, model, at: new Date().toISOString() });
-  const toolErrors = r.toolCalls.filter((t) => !t.ok).length;
-  console.log(`${label}: ${r.report ? `score ${r.report.score}` : `FAILED: ${r.error}`}`);
-  console.log(`  ${r.turns} model calls, ${r.toolCalls.length} tool calls (${toolErrors} failed), ${r.pages.length} pages, ${r.tokens.input.toLocaleString('en-US')} tokens in, ${r.tokens.output.toLocaleString('en-US')} out, ${(r.ms / 1000).toFixed(1)} s`);
-  if (r.report) {
-    for (const q of r.report.questions) console.log(`  ${q.found ? 'found ' : 'MISSING'} ${q.question}: ${q.answer || '-'}${q.problem ? ` (${q.problem})` : ''}`);
-    writeFileSync(`reports/${slug(label)}.html`, renderReport(r.report, label, r));
+try {
+  mkdirSync('reports', { recursive: true });
+  const stamp = Date.now().toString(36);
+  for (const site of sites) {
+    const label = fixtures ? (Object.entries(fixtures.urls).find(([, u]) => u === site)?.[0] ?? site) : site;
+    const r = await checkSite(site, { client, model, mode, conversationId: `check-${slug(label)}-${stamp}` });
+    runs.push({ ...r, site: label, mode, model, at: new Date().toISOString() });
+    const toolErrors = r.toolCalls.filter((t) => !t.ok).length;
+    console.log(`${label}: ${r.report ? `score ${r.report.score}` : `FAILED: ${r.error}`}`);
+    console.log(`  ${r.turns} model calls, ${r.toolCalls.length} tool calls (${toolErrors} failed), ${r.pages.length} pages, ${r.tokens.input.toLocaleString('en-US')} tokens in (${r.tokens.cacheRead.toLocaleString('en-US')} from cache), ${r.tokens.output.toLocaleString('en-US')} out, ${(r.ms / 1000).toFixed(1)} s`);
+    if (r.report) {
+      for (const q of r.report.questions) console.log(`  ${q.found ? 'found ' : 'MISSING'} ${q.question}: ${q.answer || '-'}${q.problem ? ` (${q.problem})` : ''}`);
+      writeFileSync(`reports/${slug(label)}.html`, renderReport(r.report, label, r));
+    }
+    console.log();
   }
-  console.log();
+} finally {
+  // Every run is appended, so before and after can be compared from one file.
+  if (runs.length) {
+    const log = 'reports/runs.json';
+    let all: unknown[] = [];
+    try {
+      const old = existsSync(log) ? JSON.parse(readFileSync(log, 'utf8')) : [];
+      all = Array.isArray(old) ? old : [];
+    } catch {
+      console.log(`${log} was not readable; starting it again.`);
+    }
+    writeFileSync(log, JSON.stringify([...all, ...runs.map(({ pages, toolCalls, report, ...rest }) => ({ ...rest, pages: pages.length, toolCalls: toolCalls.length, toolErrors: toolCalls.filter((t) => !t.ok).length, score: report?.score }))], null, 2));
+    console.log('Reports in reports/ (one page per site, runs.json for totals).');
+  }
+  await Sentry.flush(5000);
+  await fixtures?.close();
 }
-
-// Every run is appended, so before and after can be compared from one file.
-const log = 'reports/runs.json';
-const all = existsSync(log) ? (JSON.parse(readFileSync(log, 'utf8')) as unknown[]) : [];
-writeFileSync(log, JSON.stringify([...all, ...runs.map(({ pages, toolCalls, report, ...rest }) => ({ ...rest, pages: pages.length, toolCalls: toolCalls.length, toolErrors: toolCalls.filter((t) => !t.ok).length, score: report?.score }))], null, 2));
-console.log(`Reports in reports/ (one page per site, runs.json for totals).`);
-await Sentry.flush(5000);
-await fixtures?.close();
+if (!runs.length || runs.every((r) => !r.report)) process.exitCode = 1;
