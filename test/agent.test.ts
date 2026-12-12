@@ -137,6 +137,24 @@ test('a model error is recorded and the run still returns', async () => {
   await spans();
 });
 
+test('long tool results are clipped on spans but counted in full', async () => {
+  const { clip } = await import('../src/agent.ts');
+  assert.equal(clip('abc', 5), 'abc');
+  assert.equal(clip('abcdefgh', 3), 'abc [... 5 more characters not recorded]');
+  const f = await startFixtures();
+  await spans();
+  try {
+    await checkSite(f.urls.harbor, { client: new ScriptedClient(), model: 'scripted', mode: 'raw' });
+    const all = await spans();
+    const fetchSpan = all.find((s) => attr(s, 'gen_ai.tool.name') === 'fetch_page')!;
+    assert.ok(String(attr(fetchSpan, 'gen_ai.tool.call.result')).length < 8_100);
+    assert.ok(Number(attr(fetchSpan, 'front_door.result_chars')) > 120_000);
+    for (const c of all.filter((s) => attr(s, 'sentry.op') === 'gen_ai.chat')) assert.ok(String(attr(c, 'gen_ai.input.messages')).length < 20_000);
+  } finally {
+    await f.close();
+  }
+});
+
 test('helpers: report validation, token totals, Sentry message format', () => {
   assert.equal(toReport({ score: 50 }, 's'), undefined);
   const rep = toReport({ business: '', score: 140, questions: [{ question: 'hours', found: true, answer: '9 to 5' }, { question: 'hours', found: false }, { question: 'weather' }], fixes: [{ fix: 'a', why: 'b' }, { why: 'no fix' }] }, 'site');

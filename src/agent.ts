@@ -72,6 +72,14 @@ Notice what a real customer would trip on: hours that disagree between pages, ho
 Be quick: open only the pages you need, usually three or four. When you know enough, call report once. Write answers and fixes in plain words for the owner, who is not technical.`;
 
 const json = (v: unknown) => JSON.stringify(v);
+
+/**
+ * Span attributes are capped so a raw-HTML run (120,000 characters a page, resent every call)
+ * still reaches Sentry: oversized spans risk being cut or dropped at ingest. Token counts on the
+ * spans are always the API's real numbers; only the recorded text is shortened, and says so.
+ */
+export const ATTR_TEXT_LIMIT = 4_000;
+export const clip = (text: string, limit = ATTR_TEXT_LIMIT) => (text.length <= limit ? text : `${text.slice(0, limit)} [... ${(text.length - limit).toLocaleString('en-US')} more characters not recorded]`);
 const SYSTEM_JSON = json([{ type: 'text', content: SYSTEM }]);
 
 /** Messages in Sentry's gen_ai format: {role, parts:[...]} with text, tool_call and tool_call_response parts. */
@@ -86,7 +94,7 @@ export function toSentryMessages(msgs: Msg[], names: Map<string, string>): unkno
           ? { type: 'text', content: b.text }
           : b.type === 'tool_use'
             ? { type: 'tool_call', id: b.id, name: b.name, arguments: json(b.input) }
-            : { type: 'tool_call_response', id: b.tool_use_id, name: names.get(b.tool_use_id) ?? '', content: b.content },
+            : { type: 'tool_call_response', id: b.tool_use_id, name: names.get(b.tool_use_id) ?? '', content: clip(b.content) },
       ),
     };
   });
@@ -274,7 +282,7 @@ async function tool(call: Extract<Block, { type: 'tool_use' }>, ctx: ToolContext
           out = 'Report received.';
         } else out = await runTool(call.name, call.input, ctx);
         result.toolCalls.push({ name: call.name, ok: true, ms: Date.now() - t0, resultChars: out.length });
-        span.setAttributes({ 'gen_ai.tool.call.result': out, 'front_door.result_chars': out.length });
+        span.setAttributes({ 'gen_ai.tool.call.result': clip(out, 8_000), 'front_door.result_chars': out.length });
         if (call.name === 'check_link') {
           // A dead link is a successful tool call (a finding), so the span stays green. These
           // attributes make dead links searchable in Sentry, by release, without opening each span.
