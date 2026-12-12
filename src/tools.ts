@@ -82,7 +82,7 @@ export function readPage(html: string, url: string, status = 200): PageView {
       .replace(/<[^>]+>/g, ' '),
   )
     .split('\n')
-    .map((l) => l.replace(/\s+/g, ' ').replace(/(\s*\|\s*)+$/, '').trim())
+    .map((l) => l.replace(/\s+/g, ' ').replace(/(\s*\|\s*)+$/, '').replace(/ ([.,;:!?])(?=\s|$)/g, '$1').trim())
     .filter(Boolean)
     .join('\n');
   return { url, status, title, text: text.slice(0, TEXT_LIMIT), links: links.slice(0, MAX_LINKS), imagesWithoutAlt, htmlBytes: Buffer.byteLength(html) };

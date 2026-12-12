@@ -54,17 +54,23 @@ export class ScriptedClient implements ModelClient {
       const where = line(/street|avenue|corner/i);
       const price = line(/\$\d/);
       const dead = checks.filter((c) => c.includes('dead'));
+      // Opening times on more than one page that do not match.
+      const times = [...new Set(all.split('\n').filter((l) => /\d(:\d\d)? ?(AM|PM)/.test(l)).map((l) => l.replace(/\s+/g, ' ').trim()))];
+      const clash = times.length > 1 ? `Pages disagree: "${times[0]}" and "${times[1]}".` : '';
+      const fax = /\bfax\b/i.test(all);
       const report = {
         business: pages[0]?.title.split(/[|,]/)[0].trim() || site,
-        score: 100 - 15 * [hours, phone, where, price].filter((x) => !x).length - 15 * dead.length,
+        score: 100 - 15 * [hours, phone, where, price].filter((x) => !x).length - 15 * dead.length - (clash ? 15 : 0) - (fax ? 10 : 0),
         questions: [
-          { question: 'hours', found: Boolean(hours), answer: hours, problem: /\b(AM|PM)\b/.test(hours) ? '' : 'No opening times in text a customer can read.' },
+          { question: 'hours', found: Boolean(hours), answer: hours, problem: clash || (/\b(AM|PM)\b/.test(hours) ? '' : 'No opening times in text a customer can read.') },
           { question: 'contact', found: Boolean(phone), answer: phone, problem: '' },
           { question: 'location', found: Boolean(where), answer: where, problem: '' },
           { question: 'prices', found: Boolean(price), answer: price, problem: price ? '' : 'No prices anywhere.' },
-          { question: 'booking', found: checks.length > dead.length, answer: checks.join('; '), problem: dead.length ? `Dead link: ${dead.join('; ')}` : '' },
+          { question: 'booking', found: checks.length > dead.length, answer: checks.join('; '), problem: dead.length ? `Dead link: ${dead.join('; ')}` : fax ? 'Booking means printing a form and faxing it.' : '' },
         ],
         fixes: [
+          ...(clash ? [{ fix: 'Make the opening hours match on every page.', why: 'A customer who trusts the wrong page finds the door locked.' }] : []),
+          ...(fax ? [{ fix: 'Let people book online or by phone instead of by fax.', why: 'Almost nobody has a fax machine.' }] : []),
           ...(dead.length ? [{ fix: 'Fix or remove the dead booking or ordering link.', why: 'A customer who clicks it gives up.' }] : []),
           ...(price ? [] : [{ fix: 'Put a few starting prices on the site.', why: 'People skip shops that make them ask.' }]),
         ],
