@@ -19,7 +19,7 @@ const key = process.env.ANTHROPIC_API_KEY;
 const client: ModelClient = key ? (new Anthropic({ apiKey: key }) as unknown as ModelClient) : new ScriptedClient();
 const model = key ? (process.env.CLAUDE_MODEL ?? DEFAULT_MODEL) : 'scripted';
 // "example.com" or "example.com/shop" mean https://example.com/...
-const args = process.argv.slice(2).filter((a) => !a.startsWith('-')).map((a) => (/^https?:\/\//i.test(a) ? a : `https://${a}`));
+const args = process.argv.slice(2).filter((a) => !a.startsWith('-')).map((a) => (/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(a) ? a : `https://${a}`));
 const fixtures = args.length ? undefined : await startFixtures();
 const sites = args.length ? args : Object.values(fixtures!.urls);
 

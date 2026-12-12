@@ -6,7 +6,7 @@ Every customer comes with the same five questions: when are you open, how do I r
 
 Every step is traced to [Sentry Agent Tracing](https://docs.sentry.io/product/agents/getting-started/): one agent span per site, a span for every model call (model, tokens, finish reason, the messages), and a span for every tool call (arguments, result, red when it fails), with the outgoing web requests nested under the tool that made them. The traces are how the agent got fixed; see [What the traces showed](#what-the-traces-showed).
 
-![The scorecard for Harbor Street Bikes](docs/report-1440.png)
+![The web page after checking Harbor Street Bikes: the agent's steps on the left, the scorecard on the right](docs/web-1440.png)
 
 ## Try it
 
@@ -15,7 +15,8 @@ Needs Node 22.18 or newer (the scripts run `.ts` files directly) and pnpm.
 ```sh
 pnpm install
 pnpm check            # checks the three sample sites, no keys needed
-pnpm test             # 16 tests, including the spans Sentry receives
+pnpm start            # the web page at http://127.0.0.1:4321/ (watch the steps live)
+pnpm test             # 17 tests, including the spans Sentry receives
 ```
 
 With no keys a scripted model stands in, so you can see the whole loop (and a trace, if you add a DSN) without spending anything. For the real agent:
@@ -54,6 +55,7 @@ Three imaginary businesses in an imaginary town, served locally from `fixtures/`
 - `src/instrument.ts` and `src/sentry-options.ts`: `Sentry.init`, loaded first with `node --import`. Tracing at 100%, prompts and tool results recorded (the pages are public websites), the automatic Anthropic integration off.
 - Guard rails in `src/tools.ts`: `fetch_page` stays on the site being checked, neither tool reaches a private or local address, bodies stop at 2 MB, long pages keep their start and their footer, phone and email links count as working.
 - `src/report.ts`: the owner's scorecard page.
+- `src/server.ts` (`pnpm start`): a local page where you type an address or pick a sample shop and watch each model call and tool call arrive (server-sent events), then read the scorecard. Every check from the page is traced like a CLI run.
 - `src/scripted.ts`: the stand-in model for runs without a key.
 - `test/`: the tools against the sample sites, the agent loop with a fake model, and the spans themselves, captured from the Sentry SDK's transport and checked for the right parents, attributes, token totals and error status.
 

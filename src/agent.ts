@@ -118,7 +118,13 @@ export interface RunOptions {
   fetch?: typeof fetch;
   /** Groups runs in Sentry's Conversations view (one per site check). */
   conversationId?: string;
+  /** Called after every model call and tool call, for a live view of the run. */
+  onEvent?: (e: AgentEvent) => void;
 }
+
+export type AgentEvent =
+  | { kind: 'chat'; turn: number; inputTokens: number; outputTokens: number; cacheRead: number; ms: number; stop: string }
+  | { kind: 'tool'; name: string; url?: string; ok: boolean; ms: number; summary: string };
 
 /** Check one site. Never throws: a failed run comes back with `error` set (and an errored span). */
 export async function checkSite(site: string, opts: RunOptions): Promise<RunResult> {
@@ -153,7 +159,9 @@ export async function checkSite(site: string, opts: RunOptions): Promise<RunResu
         try {
           while (result.turns < MAX_TURNS && !result.report) {
             result.turns++;
+            const t0 = Date.now();
             const reply = await chat(opts.client, model, messages, names, result);
+            opts.onEvent?.({ kind: 'chat', turn: result.turns, inputTokens: totalInput(reply.usage), outputTokens: reply.usage.output_tokens, cacheRead: reply.usage.cache_read_input_tokens ?? 0, ms: Date.now() - t0, stop: reply.stop_reason ?? 'unknown' });
             // The API rejects an empty assistant turn in the history, so an empty reply is kept as a short note.
             messages.push({ role: 'assistant', content: reply.content.length ? reply.content : [{ type: 'text', text: '(no reply)' }] });
             const calls = reply.content.filter((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use');
@@ -171,7 +179,10 @@ export async function checkSite(site: string, opts: RunOptions): Promise<RunResu
             const results: Block[] = [];
             for (const call of calls) {
               names.set(call.id, call.name);
-              results.push(await tool(call, ctx, result, site));
+              const out = await tool(call, ctx, result, site);
+              results.push(out);
+              const last = result.toolCalls.at(-1);
+              if (opts.onEvent && last) opts.onEvent({ kind: 'tool', name: call.name, ...(typeof call.input.url === 'string' ? { url: call.input.url } : {}), ok: last.ok, ms: last.ms, summary: summarize(call.name, out.type === 'tool_result' ? out.content : '', last.ok) });
             }
             messages.push({ role: 'user', content: results });
           }
@@ -275,6 +286,22 @@ async function tool(call: Extract<Block, { type: 'tool_use' }>, ctx: ToolContext
       }
     },
   );
+}
+
+/** One line for the live view: what a tool call found. */
+export function summarize(name: string, content: string, ok: boolean): string {
+  if (!ok) return content.slice(0, 160);
+  if (name === 'report') return 'Report written.';
+  try {
+    const r = JSON.parse(content) as Record<string, unknown>;
+    if (name === 'check_link') return r.works ? `Works${r.status ? ` (${r.status})` : ''}` : `Dead: ${String(r.status ?? r.error ?? 'no answer')}`;
+    if (typeof r.note === 'string') return `${r.status ?? ''} ${r.note}`.trim();
+    if (typeof r.html === 'string') return `${r.status}: ${r.html.length.toLocaleString('en-US')} characters of raw HTML`;
+    if (typeof r.text === 'string') return `${r.status}: "${String(r.title || 'untitled')}", ${r.text.length.toLocaleString('en-US')} characters of text, ${Array.isArray(r.links) ? r.links.length : 0} links`;
+  } catch {
+    // not JSON: fall through
+  }
+  return content.slice(0, 160);
 }
 
 const QUESTIONS = ['hours', 'contact', 'location', 'prices', 'booking'] as const;

@@ -9,6 +9,7 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "start": "node --import ./src/instrument.ts scripts/serve.ts",
     "check": "node --import ./src/instrument.ts scripts/check.ts",
     "compare": "node scripts/compare.ts",
     
