@@ -54,7 +54,7 @@ Three imaginary businesses in an imaginary town, served locally from `fixtures/`
 - `src/tools.ts`: the tools. `fetch_page` returns what a customer sees (title, readable text, every link as a full address, images with no alt text) instead of raw HTML. `check_link` treats a dead link as a finding for the report, not a failed tool.
 - `src/instrument.ts` and `src/sentry-options.ts`: `Sentry.init`, loaded first with `node --import`. Tracing at 100%, prompts and tool results recorded (the pages are public websites), the automatic Anthropic integration off.
 - Guard rails in `src/tools.ts`: `fetch_page` stays on the site being checked, neither tool reaches a private or local address, bodies stop at 2 MB, long pages keep their start and their footer, phone and email links count as working.
-- `src/report.ts`: the owner's scorecard page.
+- `src/report.ts`: the owner's scorecard page, one self-contained HTML file (font and a 6 KB Motion build inlined; open-source credits in [CREDITS.md](CREDITS.md)).
 - `src/server.ts` (`pnpm start`): a local page where you type an address or pick a sample shop and watch each model call and tool call arrive (server-sent events), then read the scorecard. Every check from the page is traced like a CLI run.
 - `src/scripted.ts`: the stand-in model for runs without a key.
 - `test/`: the tools against the sample sites, the agent loop with a fake model, and the spans themselves, captured from the Sentry SDK's transport and checked for the right parents, attributes, token totals and error status.

@@ -5,7 +5,7 @@
 //   GET /api/check?url=...&mode=  server-sent events: one "step" per model or tool call, then "done"
 import { createServer, type Server } from 'node:http';
 import { checkSite, type AgentEvent, type ModelClient } from './agent.ts';
-import { renderReport, slug, esc, ARCHIVO } from './report.ts';
+import { renderReport, slug, esc, ARCHIVO, MOTION } from './report.ts';
 import type { ToolMode } from './tools.ts';
 
 export interface AppOptions {
@@ -41,6 +41,10 @@ export function createApp(opts: AppOptions): Server {
     }
     if (u.pathname === '/fonts/archivo.woff2') {
       res.writeHead(200, { 'content-type': 'font/woff2', 'cache-control': 'public, max-age=31536000, immutable' }).end(ARCHIVO);
+      return;
+    }
+    if (u.pathname === '/motion.js') {
+      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=86400' }).end(MOTION);
       return;
     }
     if (u.pathname === '/favicon.svg') {
@@ -149,25 +153,27 @@ function page(opts: AppOptions, replay?: { event: string; data: unknown }[]): st
   button:active { background: #c99a40; }
   button:disabled { background: #6b6040; color: #2a2414; cursor: progress; }
   :focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 3px; }
-  .samples { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: center; margin: 1.5rem 0 0; color: var(--dim); }
-  button.sample { background: transparent; color: var(--ink); padding: 0; min-height: 44px; font-weight: 500; font-stretch: 100%; text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: 0.3em; }
+  /* sample shops: one per line, each a full 44px row, all on the form's left edge */
+  .samples { display: grid; justify-items: start; margin: 2rem 0 0; color: var(--dim); }
+  .samples > span { font-size: var(--t-1); line-height: 1; margin-bottom: 0.25rem; }
+  button.sample { background: transparent; color: var(--ink); padding: 0; min-height: 44px; font-weight: 500; font-stretch: 100%; text-decoration: underline; text-decoration-color: var(--gold); text-decoration-thickness: 1.5px; text-underline-offset: 0.35em; }
   button.sample:hover { background: transparent; color: var(--gold-hi); }
-  .mode { color: var(--dim); display: flex; gap: 0.5rem; align-items: center; margin-top: 0.75rem; font-size: var(--t-1); min-height: 44px; }
-  .mode input { width: 1.1rem; height: 1.1rem; accent-color: var(--gold); }
-  .trail { margin-top: 2.5rem; }
+  .mode { color: var(--dim); display: flex; gap: 0.6rem; align-items: center; margin-top: 0.75rem; font-size: var(--t-1); min-height: 44px; }
+  .mode input { width: 1.1rem; height: 1.1rem; margin: 0; flex: none; accent-color: var(--gold); }
+  .trail { margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
   .trail h2 { font: 700 var(--t-1)/1 "Archivo"; font-stretch: 125%; color: var(--dim); margin: 0 0 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; }
   ol.steps { list-style: none; margin: 0; padding: 0; font-size: 0.9rem; line-height: 1.35; }
   ol.steps li { display: grid; grid-template-columns: 1.4rem 1fr; gap: 0.5rem; padding: 0.4rem 0; }
-  ol.steps li .ic { color: var(--gold); margin-top: 0.1rem; }
+  ol.steps li .ic { color: var(--gold); width: 1.1rem; height: 1.1rem; margin-top: 0.06rem; }
   ol.steps li.tool .ic { color: var(--ok); }
   ol.steps li.fail .ic, ol.steps li.warn .ic { color: var(--problem); }
   ol.steps li.note .ic { color: var(--dim); }
   ol.steps .sub { display: block; color: var(--dim); overflow-wrap: anywhere; }
   .totals { padding-top: 0.75rem; margin-top: 0.5rem; border-top: 1px solid var(--line); color: var(--dim); font-size: var(--t-1); }
-  .stage { min-width: 0; }
+  .stage { min-width: 0; container-type: inline-size; }
   iframe { width: 100%; height: 60rem; border: 0; display: block; background: var(--door); }
   /* before a check: the bare door, glass unlettered */
-  .placeholder { background: var(--door); padding: clamp(0.75rem, 3vw, 2rem); }
+  .placeholder { background: var(--door); padding: clamp(0.75rem, 3cqw, 2rem); padding-inline: calc(max(0px, (100cqw - 44rem) / 2) + clamp(0.75rem, 3cqw, 2rem)); }
   .placeholder div { background: var(--glass); min-height: 30rem; display: grid; place-items: center; text-align: center; color: var(--dim); padding: 2rem; box-shadow: inset 0 0 0 6px #132a21; }
   .placeholder p { margin: 0; font: 600 var(--t1)/1.3 "Archivo"; font-stretch: 112%; padding: 0.6rem 1rem; border: 1.5px dashed rgb(149 168 158 / 0.5); }
   .placeholder.busy p { animation: knock 1.2s var(--ease) infinite; }
@@ -175,7 +181,7 @@ function page(opts: AppOptions, replay?: { event: string; data: unknown }[]): st
   .error { color: var(--problem) !important; border-color: var(--problem) !important; }
   .about { color: var(--dim); font-size: var(--t-1); margin-top: 2rem; }
   @media (max-width: 56rem) { .wrap { grid-template-columns: 1fr; grid-template-areas: "intro" "stage" "side"; row-gap: 2rem; } .mark { margin-bottom: 1.5rem; } .placeholder div { min-height: 16rem; } }
-  @media (prefers-reduced-motion: reduce) { .placeholder.busy p { animation: none; } button { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .placeholder.busy p { animation: none; opacity: 0.7; } button { transition: none; } }
 </style>
 </head>
 <body>
@@ -206,6 +212,7 @@ ${ICONS}
   </div>
 </main>
 <style>.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }</style>
+<script src="/motion.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 let replayEvents = ${replay ? scriptJson(replay) : 'null'};
@@ -213,6 +220,22 @@ const steps = $('steps'), totals = $('totals'), go = $('go'), frame = $('report'
 let source;
 const n = (v) => v.toLocaleString('en-US');
 const ICON = { chat: 'chat', tool: 'globe', fail: 'x', warn: 'alert', note: 'flag' };
+// Motion (MIT): each step settles into the trail on a spring, a few at a time when they arrive
+// together (adapted from Magic UI's Animated List, MIT); the Knock button raps the glass.
+// With reduced motion steps just appear and the glass stays still.
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const M = window.Motion;
+let queued = 0;
+function enter(li) {
+  if (!M || still.matches) return;
+  const delay = Math.min(queued++, 12) * 0.05;
+  queueMicrotask(() => setTimeout(() => { queued = 0; }, 0));
+  M.animate(li, { opacity: [0, 1], transform: ['translateY(-0.5rem)', 'translateY(0)'] }, { type: M.spring, stiffness: 380, damping: 30, delay });
+}
+function knock() {
+  if (!M || still.matches) return;
+  M.animate(placeholder.firstElementChild, { transform: ['translateX(0)', 'translateX(-4px)', 'translateX(3px)', 'translateX(-2px)', 'translateX(0)'] }, { duration: 0.32, ease: 'ease-out' });
+}
 function add(cls, main, sub) {
   $('trail').hidden = false;
   const li = document.createElement('li');
@@ -223,6 +246,7 @@ function add(cls, main, sub) {
   if (sub) { const s = document.createElement('span'); s.className = 'sub'; s.textContent = sub; text.append(s); }
   li.append(text);
   steps.append(li);
+  enter(li);
 }
 function showPlaceholder(text, cls) {
   frame.hidden = true;
@@ -236,6 +260,7 @@ function run(url) {
   steps.textContent = '';
   totals.hidden = true;
   showPlaceholder('Knocking...', 'busy');
+  knock();
   go.disabled = true;
   const mode = $('raw').checked ? 'raw' : 'lean';
   const state = { tokens: 0, cached: 0, calls: 0, tools: 0 };

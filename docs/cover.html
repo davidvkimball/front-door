@@ -11,11 +11,11 @@
   .glass { position: relative; height: 100%; background: #0c1814; box-shadow: inset 0 0 0 0.6vw #132a21; display: grid; grid-template-columns: 1fr 1.1fr; gap: 4vw; align-items: center; padding: 0 5vw; overflow: hidden; }
   .glass::before { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 52%, rgb(255 255 255 / 0.04) 52% 64%, transparent 64%); }
   .kicker { color: #dcae52; font: 600 1.3vw/1 "Archivo"; font-stretch: 125%; letter-spacing: 0.12em; text-transform: uppercase; }
-  h1 { color: #dcae52; font: 800 8.6vw/0.92 "Archivo"; font-stretch: 125%; margin: 1.6vw 0 0; letter-spacing: -0.01em; }
+  h1 { color: #dcae52; font: 800 8.6vw/0.92 "Archivo"; font-stretch: 125%; margin: 1.6vw 0 0 -0.055em; letter-spacing: -0.01em; }
   .sign { display: inline-block; position: relative; margin-top: 4.4vw; background: #f3f2ee; color: #8a5c0c; padding: 1vw 2.2vw 1.2vw; transform: rotate(-2deg); text-align: center; }
-  .sign::before, .sign::after { content: ""; position: absolute; top: -3vw; width: 0.2vw; height: 3.4vw; background: #8fa49a; transform-origin: bottom; }
-  .sign::before { left: 50%; transform: translateX(-2.2vw) rotate(30deg); }
-  .sign::after { right: 50%; transform: translateX(2.2vw) rotate(-30deg); }
+  .sign { box-shadow: 0 0.8vw 1.6vw rgb(0 0 0 / 0.35); }
+  .cord { position: absolute; left: 50%; top: -3.4vw; width: 6vw; height: 3.75vw; transform: translateX(-50%); overflow: visible; fill: none; stroke: #8fa49a; stroke-width: 1.5; }
+  .cord circle { fill: #dcae52; stroke: #132a21; }
   .sign b { display: block; font: 800 5vw/0.9 "Archivo"; font-stretch: 112%; }
   .sign b small { font-size: 1.8vw; }
   .sign span { display: block; font: 700 1.3vw/1 "Archivo"; font-stretch: 125%; letter-spacing: 0.08em; text-transform: uppercase; margin-top: 0.5vw; }
@@ -35,7 +35,7 @@
   <div>
     <div class="kicker">An AI agent, traced with Sentry</div>
     <h1>Front Door</h1>
-    <div class="sign"><b>70<small>/100</small></b><span>Hard to find</span></div>
+    <div class="sign"><svg class="cord" viewBox="0 0 64 40" aria-hidden="true"><path d="M6 40 32 6 58 40"/><circle cx="32" cy="6" r="4"/></svg><b>70<small>/100</small></b><span>Hard to find</span></div>
   </div>
   <div class="trace" aria-hidden="true">
     <div class="row"><span>invoke_agent</span><div class="bar agent" style="width: 80%"></div></div>
