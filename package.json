@@ -12,7 +12,6 @@
     "start": "node --import ./src/instrument.ts scripts/serve.ts",
     "check": "node --import ./src/instrument.ts scripts/check.ts",
     "compare": "node scripts/compare.ts",
-    
     "test": "node --test \"test/*.test.ts\"",
     "typecheck": "tsc --noEmit"
   },
@@ -21,6 +20,7 @@
     "@sentry/node": "^11.27.0"
   },
   "devDependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
     "@types/node": "^26.6.12",
     "typescript": "^7.0.2"
   }

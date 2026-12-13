@@ -4,35 +4,40 @@
 <meta charset="utf-8">
 <title>Front Door cover</title>
 <style>
+  @font-face { font-family: "Archivo"; src: url(../src/assets/archivo.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; }
   * { box-sizing: border-box; margin: 0; }
   html, body { width: 100%; height: 100%; }
-  body { background: #f7f3ec; color: #1d1a16; font-family: ui-serif, Georgia, serif; display: grid; grid-template-columns: 1fr 1.15fr; gap: 5vw; align-items: center; padding: 0 6vw; overflow: hidden; }
-  .kicker { font: 600 1.6vw/1 system-ui, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: #9a6412; }
-  h1 { font-size: 8.4vw; line-height: 0.95; margin: 2.2vw 0 2.4vw; letter-spacing: -0.02em; }
-  p { font-size: 2.3vw; line-height: 1.3; color: #4a443c; max-width: 30vw; }
-  .trace { background: #fffdf9; border: 1px solid #e4dccf; padding: 2.4vw 2.4vw 2vw; font: 1.25vw/1 ui-monospace, "SF Mono", Menlo, monospace; box-shadow: 0 1.2vw 3vw rgba(60, 40, 10, 0.08); }
-  .row { display: grid; grid-template-columns: 17vw 1fr; align-items: center; gap: 1vw; height: 3.1vw; }
-  .row span { white-space: nowrap; overflow: hidden; color: #4a443c; }
-  .row.child span { padding-left: 1.4vw; }
-  .row.grand span { padding-left: 2.8vw; color: #8a8278; }
-  .bar { height: 1.7vw; border-radius: 0.3vw; position: relative; }
-  .bar i { position: absolute; left: calc(100% + 0.6vw); top: 50%; transform: translateY(-50%); font-style: normal; color: #6b645b; white-space: nowrap; }
-  .agent { background: #1d1a16; }
-  .chat { background: #c98a2b; }
-  .tool { background: #2f6b45; }
-  .http { background: #9cb8a5; }
-  .err { background: #a33a2c; }
-  .head { display: flex; justify-content: space-between; margin-bottom: 1.4vw; font: 600 1.2vw/1 system-ui, sans-serif; color: #6b645b; letter-spacing: 0.06em; text-transform: uppercase; }
+  body { background: #1c3a2e; padding: 2.4vw; font-family: "Archivo", sans-serif; overflow: hidden; }
+  .glass { position: relative; height: 100%; background: #0c1814; box-shadow: inset 0 0 0 0.6vw #132a21; display: grid; grid-template-columns: 1fr 1.1fr; gap: 4vw; align-items: center; padding: 0 5vw; overflow: hidden; }
+  .glass::before { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 52%, rgb(255 255 255 / 0.04) 52% 64%, transparent 64%); }
+  .kicker { color: #dcae52; font: 600 1.3vw/1 "Archivo"; font-stretch: 125%; letter-spacing: 0.12em; text-transform: uppercase; }
+  h1 { color: #dcae52; font: 800 8.6vw/0.92 "Archivo"; font-stretch: 125%; margin: 1.6vw 0 0; letter-spacing: -0.01em; }
+  .sign { display: inline-block; position: relative; margin-top: 4.4vw; background: #f3f2ee; color: #8a5c0c; padding: 1vw 2.2vw 1.2vw; transform: rotate(-2deg); text-align: center; }
+  .sign::before, .sign::after { content: ""; position: absolute; top: -3vw; width: 0.2vw; height: 3.4vw; background: #8fa49a; transform-origin: bottom; }
+  .sign::before { left: 50%; transform: translateX(-2.2vw) rotate(30deg); }
+  .sign::after { right: 50%; transform: translateX(2.2vw) rotate(-30deg); }
+  .sign b { display: block; font: 800 5vw/0.9 "Archivo"; font-stretch: 112%; }
+  .sign b small { font-size: 1.8vw; }
+  .sign span { display: block; font: 700 1.3vw/1 "Archivo"; font-stretch: 125%; letter-spacing: 0.08em; text-transform: uppercase; margin-top: 0.5vw; }
+  .trace { position: relative; color: #95a89e; font: 500 1.25vw/1 "Archivo"; }
+  .row { display: grid; grid-template-columns: 15vw 1fr; align-items: center; gap: 1vw; height: 3.1vw; }
+  .row span { white-space: nowrap; overflow: hidden; }
+  .row.child span { padding-left: 1.3vw; }
+  .row.grand span { padding-left: 2.6vw; opacity: 0.7; }
+  .bar { height: 1.6vw; position: relative; }
+  .bar i { position: absolute; left: calc(100% + 0.6vw); top: 50%; transform: translateY(-50%); font-style: normal; white-space: nowrap; }
+  .agent { background: #ebe6d8; } .chat { background: #dcae52; } .tool { background: #3f9a68; } .http { background: #2c5a44; } .err { background: #f2906f; }
+  .err i { color: #f2906f; }
 </style>
 </head>
 <body>
+<div class="glass">
   <div>
-    <div class="kicker">AI agent · traced with Sentry</div>
+    <div class="kicker">An AI agent, traced with Sentry</div>
     <h1>Front Door</h1>
-    <p>Checks a small business website the way a first-time customer does, and shows every step it took.</p>
+    <div class="sign"><b>70<small>/100</small></b><span>Hard to find</span></div>
   </div>
   <div class="trace" aria-hidden="true">
-    <div class="head"><span>invoke_agent front-door</span><span>harbor street bikes</span></div>
     <div class="row"><span>invoke_agent</span><div class="bar agent" style="width: 80%"></div></div>
     <div class="row child"><span>chat</span><div class="bar chat" style="margin-left: 0%; width: 14%"><i>1.2k tok</i></div></div>
     <div class="row child"><span>fetch_page /</span><div class="bar tool" style="margin-left: 14%; width: 6%"></div></div>
@@ -42,7 +47,8 @@
     <div class="row child"><span>chat</span><div class="bar chat" style="margin-left: 41%; width: 15%"><i>3.1k tok</i></div></div>
     <div class="row child"><span>check_link /book</span><div class="bar tool" style="margin-left: 56%; width: 5%"></div></div>
     <div class="row grand"><span>GET /book</span><div class="bar err" style="margin-left: 56.5%; width: 4%"><i>404</i></div></div>
-    <div class="row child"><span>chat → report</span><div class="bar chat" style="margin-left: 61%; width: 18%"><i>58</i></div></div>
+    <div class="row child"><span>chat: report</span><div class="bar chat" style="margin-left: 61%; width: 18%"></div></div>
   </div>
+</div>
 </body>
 </html>

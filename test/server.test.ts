@@ -33,7 +33,7 @@ test('the web page streams each step and then the scorecard', async () => {
     assert.ok(steps.some((s) => s.data.kind === 'tool' && s.data.name === 'fetch_page' && /characters of text/.test(s.data.summary)));
     const done = ev.at(-1)!;
     assert.equal(done.event, 'done');
-    assert.match(done.data.html, /Five questions every customer has/);
+    assert.match(done.data.html, /class="sign/);
 
     const raw = events(await (await fetch(`${base}/api/check?mode=raw&url=${encodeURIComponent(f.urls.harbor)}`)).text());
     assert.ok(raw.some((e) => e.event === 'step' && /characters of raw HTML/.test(e.data.summary ?? '')));

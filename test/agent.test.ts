@@ -37,7 +37,7 @@ test('every fixture site gets a full report in both tool modes (scripted model)'
         assert.ok(r.report, `${mode} ${site}: ${r.error}`);
         assert.equal(r.report.questions.length, 5);
         assert.ok(r.tokens.input > 0 && r.turns >= 2);
-        assert.match(renderReport(r.report, site, r), /Five questions every customer has/);
+        assert.match(renderReport(r.report, site, r), /class="sign/);
       }
     }
     // What the traces should show between the two versions, on the same sites.
