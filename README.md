@@ -8,6 +8,8 @@ Every step is traced to [Sentry Agent Tracing](https://docs.sentry.io/product/ag
 
 ![The web page after checking Harbor Street Bikes: the agent's steps on the left, the scorecard on the right](docs/web-1440.png)
 
+**Demo video:** https://youtu.be/NdNbPZgLdh8
+
 ## Try it
 
 Needs Node 22.18 or newer (the scripts run `.ts` files directly) and pnpm.
