@@ -29,6 +29,10 @@ export type Block = (
   | { type: 'text'; text: string }
   | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
   | { type: 'tool_result'; tool_use_id: string; content: string; is_error?: boolean }
+  // Claude can think before answering (it did on the 86,000-token raw Harbor page). These blocks
+  // must go back to the API unchanged with the rest of the turn.
+  | { type: 'thinking'; thinking: string; signature: string }
+  | { type: 'redacted_thinking'; data: string }
 ) & { cache_control?: { type: 'ephemeral' } };
 export interface Msg {
   role: 'user' | 'assistant';
@@ -39,7 +43,7 @@ export interface ModelReply {
   model: string;
   stop_reason: string | null;
   content: Block[];
-  usage: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null };
+  usage: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null; output_tokens_details?: { thinking_tokens?: number | null } | null };
 }
 
 export interface Finding {
@@ -89,13 +93,23 @@ export function toSentryMessages(msgs: Msg[], names: Map<string, string>): unkno
     const toolResults = m.content.filter((b) => b.type === 'tool_result');
     return {
       role: toolResults.length && toolResults.length === m.content.length ? 'tool' : m.role,
-      parts: m.content.map((b) =>
-        b.type === 'text'
-          ? { type: 'text', content: b.text }
-          : b.type === 'tool_use'
-            ? { type: 'tool_call', id: b.id, name: b.name, arguments: json(b.input) }
-            : { type: 'tool_call_response', id: b.tool_use_id, name: names.get(b.tool_use_id) ?? '', content: clip(b.content) },
-      ),
+      parts: m.content.map((b) => {
+        switch (b.type) {
+          case 'text':
+            return { type: 'text', content: b.text };
+          case 'tool_use':
+            return { type: 'tool_call', id: b.id, name: b.name, arguments: json(b.input) };
+          case 'tool_result':
+            return { type: 'tool_call_response', id: b.tool_use_id, name: names.get(b.tool_use_id) ?? '', content: clip(b.content) };
+          case 'thinking':
+            return { type: 'reasoning', content: clip(b.thinking) };
+          case 'redacted_thinking':
+            return { type: 'reasoning', content: '(redacted)' };
+          default:
+            // A block type this code does not know yet: record its name rather than crash the run.
+            return { type: String((b as { type?: unknown }).type ?? 'unknown') };
+        }
+      }),
     };
   });
 }
@@ -247,6 +261,7 @@ async function chat(client: ModelClient, model: string, messages: Msg[], names: 
         'gen_ai.usage.output_tokens': reply.usage.output_tokens,
         'gen_ai.usage.cache_read.input_tokens': reply.usage.cache_read_input_tokens ?? 0,
         'gen_ai.usage.cache_creation.input_tokens': reply.usage.cache_creation_input_tokens ?? 0,
+        'gen_ai.usage.output_tokens.reasoning': reply.usage.output_tokens_details?.thinking_tokens ?? 0,
         'gen_ai.usage.total_tokens': input + reply.usage.output_tokens,
         'gen_ai.output.messages': json(toSentryMessages([{ role: 'assistant', content: reply.content }], names)),
       });

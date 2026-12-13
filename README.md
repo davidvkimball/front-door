@@ -65,11 +65,20 @@ Each model call also marks the end of the conversation so far as a prompt-cache 
 
 ## What the traces showed
 
-The obvious way to build this agent hands the model each page's raw HTML. Front Door keeps that naive version on a switch (`FRONT_DOOR_TOOLS=raw`, release `front-door@v1-raw`) and traces it next to the lean one. Run against the sample sites with Sentry on, the raw traces show three things (the numbers below are from the scripted model; the real ones are in the write-up):
+The obvious way to build this agent hands the model each page's raw HTML. Front Door keeps that naive version on a switch (`FRONT_DOOR_TOOLS=raw`, release `front-door@v1-raw`) and traces it next to the lean one. The real runs (Claude `claude-sonnet-5-5`, Dec 12, 2026) showed:
 
-1. **Wasted tokens.** On Harbor Street Bikes one `fetch_page` result was 120,000 characters, the cut-off, and the chat span that read it took about 48,000 input tokens. The lean run of the same site took about 5,500 for the whole check.
-2. **A wrong answer the agent could not have got right.** The cut-off landed inside the page builder's script, before the page body, so the model never saw the phone number or the address and reported them missing. The `gen_ai.tool.call.result` on the span showed why at a glance: not a word of visible text.
-3. **A false alarm that was the tool's bug.** The raw version told the dentist their booking page was dead. The `check_link` span's arguments showed the model had passed `/new-patients.html`, a relative link copied from the HTML, and the result said `Invalid URL`. The site was fine; the tool never resolved the address. It was also a green span: a dead link is a successful `check_link` call, so Sentry's Tool Errors never showed it. Every `check_link` span now carries `front_door.link_works`, `front_door.link_status` and `front_door.link_error`, so one Explore query (`gen_ai.tool.name:check_link front_door.link_works:false`) lists every link the agent called dead, by release.
+| | Raw HTML (v1) | Lean pages (v2) |
+|---|---|---|
+| Input tokens, Harbor Street Bikes | 433,829 | 8,122 |
+| Input tokens, all three sites | 446,704 | 20,361 |
+| Biggest single model call | 345,452 | 2,779 |
+| Harbor score, questions answered | 10, 0 of 5 | 38, 2 of 5 |
+
+1. **Wasted tokens.** On Harbor Street Bikes each `fetch_page` result was 120,000 characters, the cut-off, and the chat span after three of them read 345,452 input tokens. The lean run of the same site took 8,122 for the whole check.
+2. **A wrong answer the agent could not have got right.** The cut-off landed inside the page builder's script, before the page body, so the model never saw the phone number, the address or a single link, and reported all five answers missing. With no links, it guessed addresses (`/contact`, `/prices`, `/about`); two were 404s. The `gen_ai.tool.call.result` on the span showed why at a glance: not a word of visible text.
+3. **A crash in the tracing code.** The first raw run's Harbor check went red with `TypeError: Cannot read properties of undefined (reading 'length')`. On the 87,000-token prompt Claude replied with a `thinking` block, and the function that converts messages to Sentry's `gen_ai` format treated it as a tool result. Thinking is now recorded as a `reasoning` part (and `gen_ai.usage.output_tokens.reasoning` on the chat span); a test covers it.
+
+The relative-link trap in the naive `check_link` (a link like `/new-patients.html` passed straight through fails as `Invalid URL`) never fired: Claude resolved every relative link itself. Every `check_link` span still carries `front_door.link_works`, `front_door.link_status` and `front_door.link_error`, because a dead link is a successful call (a green span), so one Explore query (`gen_ai.tool.name:check_link front_door.link_works:false`) lists every link the agent called dead, by release.
 
 The fix, all in `src/tools.ts`: read the page the way a customer does (text, links resolved to full addresses, images missing alt text) and resolve every address against the site's address. Both versions stay in the code so anyone can reproduce the before and after traces.
 

@@ -171,4 +171,11 @@ test('helpers: report validation, token totals, Sentry message format', () => {
     { role: 'assistant', parts: [{ type: 'tool_call', id: 'a', name: 'fetch_page', arguments: '{"url":"u"}' }] },
     { role: 'tool', parts: [{ type: 'tool_call_response', id: 'a', name: 'fetch_page', content: 'ok' }] },
   ]);
+  // The first real raw run crashed here: Claude thought before answering on the big Harbor page,
+  // and the thinking block was read as a tool result with no content.
+  const thought = toSentryMessages(
+    [{ role: 'assistant', content: [{ type: 'thinking', thinking: 'hmm', signature: 's' }, { type: 'redacted_thinking', data: 'x' }, { type: 'text', text: 'ok' }] }],
+    new Map(),
+  );
+  assert.deepEqual(thought, [{ role: 'assistant', parts: [{ type: 'reasoning', content: 'hmm' }, { type: 'reasoning', content: '(redacted)' }, { type: 'text', content: 'ok' }] }]);
 });

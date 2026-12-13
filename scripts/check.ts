@@ -9,7 +9,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import * as Sentry from '@sentry/node';
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
-import { checkSite, DEFAULT_MODEL, type ModelClient, type RunResult } from '../src/agent.ts';
+import { checkSite, DEFAULT_MODEL, type AgentEvent, type ModelClient, type RunResult } from '../src/agent.ts';
 import { startFixtures } from '../src/fixtures.ts';
 import { ScriptedClient } from '../src/scripted.ts';
 import { renderReport, slug } from '../src/report.ts';
@@ -33,7 +33,16 @@ try {
   const stamp = Date.now().toString(36);
   for (const site of sites) {
     const label = fixtures ? (Object.entries(fixtures.urls).find(([, u]) => u === site)?.[0] ?? site) : site;
-    const r = await checkSite(site, { client, model, mode, conversationId: `check-${slug(label)}-${stamp}` });
+    const conversationId = `check-${slug(label)}-${stamp}`;
+    console.log(`${label} (conversation ${conversationId})`);
+    // One line per model call and tool call: the same steps Sentry records as chat and execute_tool spans.
+    const onEvent = (e: AgentEvent) =>
+      console.log(
+        e.kind === 'chat'
+          ? `  chat ${e.turn}: ${e.inputTokens.toLocaleString('en-US')} in (${e.cacheRead.toLocaleString('en-US')} cached), ${e.outputTokens.toLocaleString('en-US')} out, ${e.stop}, ${(e.ms / 1000).toFixed(1)} s`
+          : `  ${e.name}${e.url ? ` ${e.url}` : ''}: ${e.ok ? '' : 'FAILED '}${e.summary}, ${e.ms} ms`,
+      );
+    const r = await checkSite(site, { client, model, mode, conversationId, onEvent });
     runs.push({ ...r, site: label, mode, model, at: new Date().toISOString() });
     const toolErrors = r.toolCalls.filter((t) => !t.ok).length;
     console.log(`${label}: ${r.report ? `score ${r.report.score}` : `FAILED: ${r.error}`}`);
