@@ -46,7 +46,8 @@ export async function readBody(res: Response, limit = BODY_LIMIT): Promise<{ tex
   return { text: new TextDecoder().decode(Buffer.concat(chunks).subarray(0, limit)), cut };
 }
 
-const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[?::1\]?$|\[?f[cd][0-9a-f]{2}:|\[?fe80:)/i;
+// Also the unspecified IPv6 address, IPv4-mapped IPv6 ("[::ffff:7f00:1]" is 127.0.0.1) and *.localhost.
+const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[?::1\]?$|\[::\]$|\[::ffff:|\[?f[cd][0-9a-f]{2}:|\[?fe80:)|\.localhost\.?$/i;
 
 /**
  * Where the agent may go. fetch_page stays on the site being checked (a customer reads that site;
