@@ -170,7 +170,8 @@ function page(opts: AppOptions, replay?: { event: string; data: unknown }[]): st
   ol.steps li.note .ic { color: var(--dim); }
   ol.steps .sub { display: block; color: var(--dim); overflow-wrap: anywhere; }
   .totals { padding-top: 0.75rem; margin-top: 0.5rem; border-top: 1px solid var(--line); color: var(--dim); font-size: var(--t-1); }
-  .stage { min-width: 0; container-type: inline-size; }
+  /* the door stays in view while the trail grows under the form (desktop) */
+  .stage { min-width: 0; container-type: inline-size; position: sticky; top: 2rem; }
   iframe { width: 100%; height: 60rem; border: 0; display: block; background: var(--door); }
   /* before a check: the bare door, glass unlettered */
   .placeholder { background: var(--door); padding: clamp(0.75rem, 3cqw, 2rem); padding-inline: calc(max(0px, (100cqw - 44rem) / 2) + clamp(0.75rem, 3cqw, 2rem)); }
@@ -180,7 +181,7 @@ function page(opts: AppOptions, replay?: { event: string; data: unknown }[]): st
   @keyframes knock { 0%, 60%, 100% { opacity: 1; } 30% { opacity: 0.45; } }
   .error { color: var(--problem) !important; border-color: var(--problem) !important; }
   .about { color: var(--dim); font-size: var(--t-1); margin-top: 2rem; }
-  @media (max-width: 56rem) { .wrap { grid-template-columns: 1fr; grid-template-areas: "intro" "stage" "side"; row-gap: 2rem; } .mark { margin-bottom: 1.5rem; } .placeholder div { min-height: 16rem; } }
+  @media (max-width: 56rem) { .stage { position: static; } .wrap { grid-template-columns: 1fr; grid-template-areas: "intro" "stage" "side"; row-gap: 2rem; } .mark { margin-bottom: 1.5rem; } .placeholder div { min-height: 16rem; } }
   @media (prefers-reduced-motion: reduce) { .placeholder.busy p { animation: none; opacity: 0.7; } button { transition: none; } }
 </style>
 </head>
