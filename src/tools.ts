@@ -54,6 +54,24 @@ const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|
  * site itself is on one (the sample sites run on 127.0.0.1), so text on a page cannot steer the
  * agent into a private network.
  */
+/**
+ * Follow redirects one hop at a time, so every hop passes the same address rules as the first
+ * (a public page must not redirect the agent to a private or metadata address).
+ */
+async function fetchChecked(ctx: { fetch: typeof fetch; base: string }, target: string, sameSiteOnly: boolean): Promise<Response> {
+  let url = target;
+  for (let hop = 0; hop <= 5; hop++) {
+    const res = await ctx.fetch(url, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(10_000) });
+    const next = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null;
+    if (!next) return res;
+    await res.body?.cancel();
+    url = new URL(next, url).href;
+    const refused = allowed(url, ctx.base, sameSiteOnly);
+    if (refused) throw new Error(`redirected to a refused address: ${refused}`);
+  }
+  throw new Error('too many redirects');
+}
+
 export function allowed(target: string, base: string, sameSiteOnly: boolean): string | undefined {
   let u: URL;
   let b: URL;
@@ -209,7 +227,7 @@ export async function runTool(name: string, input: Record<string, unknown>, ctx:
     let html: string;
     let cut = false;
     try {
-      res = await ctx.fetch(target, { redirect: 'follow', signal: AbortSignal.timeout(10_000) });
+      res = await fetchChecked(ctx, target, true);
       const type = res.headers.get('content-type') ?? '';
       if (ctx.mode === 'lean' && type && !/html|text\/plain|xml/i.test(type)) {
         // A PDF menu or form is a finding in itself: a customer has to download it to read it.
@@ -232,7 +250,7 @@ export async function runTool(name: string, input: Record<string, unknown>, ctx:
     const refused = /^https?:/i.test(target) ? allowed(target, ctx.base, false) : undefined;
     if (refused) throw new ToolError(refused);
     try {
-      const res = await ctx.fetch(target, { method: 'GET', redirect: 'follow', signal: AbortSignal.timeout(10_000) });
+      const res = await fetchChecked(ctx, target, false);
       await res.body?.cancel();
       return JSON.stringify({ url: target, status: res.status, works: res.ok, type: res.headers.get('content-type') ?? '' });
     } catch (e) {
