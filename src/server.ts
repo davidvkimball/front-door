@@ -17,6 +17,12 @@ export interface AppOptions {
 }
 
 export function createApp(opts: AppOptions): Server {
+  // Each check spends model tokens: only this page may start one. Another site open in the same
+  // browser (a cross-site request, or a DNS-rebound host name) is refused.
+  const fromThisPage = (req: { headers: Record<string, string | string[] | undefined> }) => {
+    const host = String(req.headers.host ?? '').replace(/:\d+$/, '');
+    return req.headers['sec-fetch-site'] !== 'cross-site' && ['127.0.0.1', 'localhost', '[::1]'].includes(host);
+  };
   return createServer(async (req, res) => {
     const u = new URL(req.url ?? '/', 'http://localhost');
     if (u.pathname === '/') {
@@ -24,9 +30,10 @@ export function createApp(opts: AppOptions): Server {
       // (for screenshots and slow connections); without replay the page streams it live.
       const check = u.searchParams.get('check');
       let replay: { event: string; data: unknown }[] | undefined;
-      if (check && u.searchParams.has('replay')) {
+      // Replays are for screenshots of the sample shops only, and only from this machine's own pages.
+      if (check && u.searchParams.has('replay') && opts.samples[check] && fromThisPage(req)) {
         replay = [];
-        const site = opts.samples[check] ?? check;
+        const site = opts.samples[check];
         await runCheck(opts, site, u.searchParams.get('mode') === 'raw' ? 'raw' : (opts.defaultMode ?? 'lean'), (event, data) => replay!.push({ event, data }));
       }
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(page(opts, replay));
@@ -37,10 +44,7 @@ export function createApp(opts: AppOptions): Server {
       return;
     }
     if (u.pathname === '/api/check') {
-      // Each check spends model tokens: only this page may start one. Another site open in the same
-      // browser (a cross-site request, or a DNS-rebound host name) is refused.
-      const host = (req.headers.host ?? '').replace(/:\d+$/, '');
-      if (req.headers['sec-fetch-site'] === 'cross-site' || !['127.0.0.1', 'localhost', '[::1]'].includes(host)) {
+      if (!fromThisPage(req)) {
         res.writeHead(403, { 'content-type': 'text/plain' }).end('Checks can only be started from the Front Door page.');
         return;
       }
